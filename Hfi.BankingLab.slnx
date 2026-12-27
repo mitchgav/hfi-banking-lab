@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Hfi.BankingLab.Automation/Hfi.BankingLab.Automation.vbproj" />
+    <Project Path="src/Hfi.BankingLab.Portal/Hfi.BankingLab.Portal.csproj" />
   </Folder>
 </Solution>
