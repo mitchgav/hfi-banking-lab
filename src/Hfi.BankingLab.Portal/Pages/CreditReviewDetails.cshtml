@@ -1,0 +1,149 @@
+﻿@page "{id:int}"
+@model CreditReviewDetailsModel
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Credit Review Details";
+    var culture = CultureInfo.InvariantCulture;
+}
+
+<a asp-page="/CreditReviews"
+   class="btn btn-outline-secondary mb-3"
+   id="back-to-reviews">
+    &larr; Back to Credit Reviews
+</a>
+
+<h1 id="company-name">@Model.CompanyName</h1>
+
+<p class="text-muted">
+    Credit Review #<span id="review-id">@Model.ReviewId</span>
+    | @Model.CustomerNumber
+</p>
+
+<div class="row g-3 mb-4">
+
+    <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header fw-bold">
+                Customer Information
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-5">Customer Number</dt>
+                    <dd class="col-sm-7" id="customer-number">
+                        @Model.CustomerNumber
+                    </dd>
+
+                    <dt class="col-sm-5">Industry</dt>
+                    <dd class="col-sm-7">@Model.Industry</dd>
+
+                    <dt class="col-sm-5">Relationship Manager</dt>
+                    <dd class="col-sm-7" id="relationship-manager">
+                        @Model.RelationshipManager
+                    </dd>
+
+                    <dt class="col-sm-5">Review Due Date</dt>
+                    <dd class="col-sm-7" id="review-due-date">
+                        @Model.DueDate.ToString("yyyy-MM-dd")
+                    </dd>
+
+                    <dt class="col-sm-5">Review Status</dt>
+                    <dd class="col-sm-7" id="review-status">
+                        @Model.Status
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header fw-bold">
+                Credit Facility
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-5">Facility Number</dt>
+                    <dd class="col-sm-7" id="facility-number">
+                        @Model.FacilityNumber
+                    </dd>
+
+                    <dt class="col-sm-5">Facility Type</dt>
+                    <dd class="col-sm-7">@Model.FacilityType</dd>
+
+                    <dt class="col-sm-5">Credit Limit</dt>
+                    <dd class="col-sm-7" id="credit-limit">
+                        $@Model.CreditLimit.ToString("N2", culture)
+                    </dd>
+
+                    <dt class="col-sm-5">Outstanding Balance</dt>
+                    <dd class="col-sm-7" id="outstanding-balance">
+                        $@Model.OutstandingBalance.ToString("N2", culture)
+                    </dd>
+
+                    <dt class="col-sm-5">Minimum DSCR</dt>
+                    <dd class="col-sm-7" id="minimum-dscr">
+                        @Model.MinimumDscr.ToString("F2", culture)
+                    </dd>
+
+                    <dt class="col-sm-5">Maturity Date</dt>
+                    <dd class="col-sm-7" id="maturity-date">
+                        @Model.MaturityDate.ToString("yyyy-MM-dd")
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header fw-bold">
+        Financial Statements
+    </div>
+
+    <div class="card-body">
+
+        @if (Model.Statements.Count == 0)
+        {
+            <div class="alert alert-warning"
+                 id="missing-financials">
+                No financial statements available.
+            </div>
+        }
+
+        <div class="table-responsive">
+            <table class="table table-striped"
+                   id="financial-statements-table">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Fiscal Year End</th>
+                        <th>Received Date</th>
+                        <th>Annual Cash Flow</th>
+                        <th>Annual Debt Service</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var statement in Model.Statements)
+                    {
+                        <tr>
+                            <td>
+                                @statement.FiscalYearEnd.ToString("yyyy-MM-dd")
+                            </td>
+                            <td>
+                                @statement.ReceivedDate.ToString("yyyy-MM-dd")
+                            </td>
+                            <td class="annual-cash-flow">
+                                @(statement.AnnualCashFlow?.ToString("F2", culture) ?? "N/A")
+                            </td>
+                            <td class="annual-debt-service">
+                                @(statement.AnnualDebtService?.ToString("F2", culture) ?? "N/A")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>

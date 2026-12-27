@@ -1,0 +1,84 @@
+﻿@page
+@model IndexModel
+
+@{
+    ViewData["Title"] = "Commercial Banking Dashboard";
+
+    var utilization = Model.TotalAuthorizedCredit > 0
+        ? Model.TotalOutstanding / Model.TotalAuthorizedCredit * 100
+        : 0;
+}
+
+<div class="mb-4">
+    <h1>Commercial Banking Dashboard</h1>
+    <p class="text-muted">
+        Portfolio overview | December 27, 2026
+    </p>
+    <span class="badge bg-secondary">
+        HFI Labs - Simulated Banking Environment
+    </span>
+</div>
+
+<div class="row g-3 mb-4">
+
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">Customers</div>
+                <h2>@Model.TotalCustomers.ToString("N0")</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">Credit Facilities</div>
+                <h2>@Model.TotalFacilities.ToString("N0")</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">Authorized Credit</div>
+                <h2>$@((Model.TotalAuthorizedCredit / 1000000000).ToString("F2"))B</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">Overdue Reviews</div>
+                <h2 class="text-danger">@Model.OverdueReviews</h2>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h4>Portfolio Utilization</h4>
+
+        <h2>@utilization.ToString("F2")%</h2>
+
+        <div class="progress mb-3" style="height: 24px;">
+            <div class="progress-bar bg-primary"
+                 style="width: @(utilization.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%">
+            </div>
+        </div>
+
+        <p>
+            Outstanding:
+            <strong>@Model.TotalOutstanding.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-CA"))</strong>
+        </p>
+
+        <p>
+            Net unused credit:
+            <strong>@((Model.TotalAuthorizedCredit - Model.TotalOutstanding).ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-CA")))</strong>
+        </p>
+    </div>
+</div>
