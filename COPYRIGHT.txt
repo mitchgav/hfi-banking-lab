@@ -1,0 +1,12 @@
+﻿Copyright (c) 2026 Here For IT Solutions Inc.
+
+All rights reserved.
+
+The original source code and documentation in this repository
+are published for educational, demonstration and portfolio purposes.
+
+No general license to use, modify, redistribute or commercially
+exploit the original materials is granted.
+
+Third-party components remain subject to their respective licenses.
+Rights granted under GitHub's Terms of Service remain unaffected.

@@ -1,132 +1,584 @@
-# \# HFI Banking Lab
+# HFI Banking Lab
+
+### Commercial Banking Automation & Systems Integration
+
+An enterprise-style automation demonstration developed by **Here For IT Solutions Inc.**
+
+HFI Banking Lab simulates a commercial lending environment in which credit facilities, financial statements and periodic credit reviews are monitored through automated business rules, exception detection and operational reporting.
+
+The project demonstrates legacy browser automation, REST API modernization, relational database design, transactional persistence, Excel integration and professional software development workflows.
+
+All customer and financial information is synthetic. This project is independent and is not affiliated with any financial institution.
+
+## Project Highlights
+
+| Metric | Result |
+|---|---:|
+| Synthetic commercial customers | 250 |
+| Credit facilities | 375 |
+| Financial statements | 450 |
+| Credit reviews | 375 |
+| Total authorized credit | $1.89 billion |
+| Overdue credit reviews processed | 106 |
+| Exceptions detected | 152 |
+| Automated unit tests passed | 13/13 |
+| Duplicate exceptions inserted during repeat runs | 0 |
+| REST API execution time | 0.86 seconds |
+| Selenium execution time | 17.68 seconds |
+| Observed end-to-end speed improvement | 20.6x |
+
+Performance measurements represent individual executions in a local development environment, not a controlled production benchmark.
+
+## Technology Stack
+
+| Technology | Application |
+|---|---|
+| VB.NET | Automation engine and business rule evaluation |
+| C# | ASP.NET Core portal and REST API |
+| ASP.NET Core / Razor Pages | Commercial banking web application |
+| .NET 10 | Application runtime |
+| Selenium WebDriver | Browser-based process automation |
+| HttpClient | REST API integration |
+| SQL Server 2025 | Relational database and reporting infrastructure |
+| T-SQL | Schema, queries, views and validation |
+| Python | Synthetic enterprise data generation |
+| Faker | Reproducible customer and financial datasets |
+| pyodbc | Python database connectivity |
+| VBA | Excel reporting automation |
+| ADO / ODBC | Excel-to-SQL Server integration |
+| MSTest | Automated unit testing |
+| PowerShell | Development workflow automation |
+| Git / GitHub | Source control and collaboration |
+| GitHub Actions | Continuous integration |
+| GitHub Projects | Feature and issue management |
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    PY["Python Synthetic Data Generator"]
+    DB[("SQL Server")]
+    REPO["Shared Data Repository"]
+    UI["ASP.NET Core Banking Portal"]
+    API["REST API"]
+    SEL["VB.NET Selenium Client"]
+    HTTP["VB.NET HTTP Client"]
+    ENG["VB.NET Automation Engine"]
+    RULES["Credit Review Business Rules"]
+    PERSIST["Transactional Persistence"]
+    VIEWS["SQL Reporting Views"]
+    EXCEL["Excel VBA Reporting"]
+
+    PY --> DB
+    DB --> REPO
+    REPO --> UI
+    REPO --> API
+    UI --> SEL
+    API --> HTTP
+    SEL --> ENG
+    HTTP --> ENG
+    ENG --> RULES
+    RULES --> PERSIST
+    PERSIST --> DB
+    DB --> VIEWS
+    VIEWS --> EXCEL
+```
+
+The architecture separates data access, presentation, integration, business logic, persistence and reporting.
+
+Both automation clients implement a shared interface, allowing the underlying integration method to change without rewriting the business rules or persistence logic.
+
+## Business Scenario
+
+Commercial lending portfolios require periodic monitoring to identify financial, operational and credit-related risks.
+
+The simulated automation:
+
+1. Retrieves overdue credit reviews.
+2. Identifies the associated customer and credit facility.
+3. Retrieves the most recent available financial statement.
+4. Evaluates the applicable business rules.
+5. Generates operational exceptions.
+6. Persists exceptions transactionally.
+7. Records execution results in an audit table.
+8. Makes the results available through Excel reporting.
 
-# 
+The system identifies exceptions for human review rather than making automated lending decisions.
 
-# A commercial banking automation demonstration developed by Here For IT Solutions Inc.
+## Business Rules
 
-# 
+| Exception | Detection Logic |
+|---|---|
+| ReviewOverdue | Review due date has passed and review is not completed |
+| CreditLimitExceeded | Outstanding balance exceeds authorized credit limit |
+| FacilityExpired | Credit facility maturity date has passed |
+| MissingFinancialStatements | No financial statements are available |
+| InvalidFinancialData | Required financial values are missing or debt service is non-positive |
+| DscrCovenantBreach | Calculated debt service coverage ratio falls below the facility threshold |
 
-# \## Overview
+### Debt Service Coverage Ratio
 
-# 
+DSCR is calculated as:
 
-# This project explores enterprise automation and legacy system modernization through simulated commercial banking workflows.
+```text
+DSCR = Annual Cash Flow / Annual Debt Service
+```
 
-# 
+For example:
 
-# \## Planned Business Use Cases
+```text
+Annual Cash Flow:     $1,200,000
+Annual Debt Service:    $800,000
 
-# 
+DSCR = 1.50
+```
 
-# \- Annual credit reviews
+If the required minimum DSCR is 1.25, this example satisfies the covenant.
 
-# \- Financial statement tracking
+The automation evaluates the unrounded calculated ratio against the applicable threshold. Invalid or incomplete financial information is flagged rather than silently substituted with older financial data.
 
-# \- Financial covenant monitoring
+## Database Design
 
-# \- Credit facility renewals
+```mermaid
+erDiagram
+    Customers ||--o{ CreditFacilities : holds
+    Customers ||--o{ FinancialStatements : submits
+    CreditFacilities ||--o{ CreditReviews : requires
+    CreditReviews ||--o{ ReviewExceptions : generates
+    AutomationRuns ||--o{ ReviewExceptions : detects
+```
 
-# \- Exception management
+### Core Tables
 
-# \- Automated operational reporting
+| Table | Purpose |
+|---|---|
+| Customers | Commercial customer master data |
+| CreditFacilities | Lending facilities, limits, balances and covenants |
+| FinancialStatements | Customer financial reporting history |
+| CreditReviews | Periodic credit review requirements |
+| AutomationRuns | Execution audit history |
+| ReviewExceptions | Detected operational exceptions |
 
-# 
+The schema incorporates primary keys, foreign keys, unique constraints, check constraints, indexes and appropriate financial data types.
 
-# \## Technology Stack
+### Reporting Views
 
-# 
+- `dbo.vw_OpenReviewExceptions`
+- `dbo.vw_ExceptionSummary`
+- `dbo.vw_AutomationRunHistory`
 
-# | Technology | Purpose |
+These views provide a reusable reporting layer that can be consumed by Excel or extended to support additional analytics and reporting platforms.
 
-# |---|---|
+## Commercial Banking Portal
 
-# | VB.NET | Business process automation |
+The ASP.NET Core Razor Pages application simulates an internal commercial banking operations portal.
 
-# | C# / ASP.NET Core | Web applications and REST APIs |
+Features include:
 
-# | Selenium WebDriver | Legacy browser automation |
+- Portfolio-level dashboard.
+- Customer and credit facility information.
+- Searchable credit review work queue.
+- Review status filtering.
+- Individual credit review details.
+- Financial statement history.
+- Missing financial information indicators.
 
-# | SQL Server | Relational data management |
+The portal uses SQL Server as its underlying data source.
 
-# | Python | Data processing and integrations |
+## Browser Automation
 
-# | Excel / VBA | Operational reporting |
+The VB.NET automation uses Selenium WebDriver to navigate the simulated banking portal and extract credit review information.
 
-# | Power Platform | Workflow automation and approvals |
+This represents an integration approach applicable to legacy enterprise applications where direct API access may not be available.
 
-# | GitHub Actions | Continuous integration |
+The automation retrieves the required information through the browser, converts it into structured objects and passes those objects to the shared business rule evaluator.
 
-# 
+## REST API Modernization
 
-# \## Getting Started
+The portal also exposes REST endpoints backed by the shared data repository.
 
-# 
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/credit-reviews` | Retrieve overdue review identifiers |
+| GET | `/api/credit-reviews/{id}` | Retrieve individual credit review information |
 
-# \### Prerequisites
+The VB.NET HTTP client retrieves JSON responses and deserializes them into the same domain model used by the Selenium client.
 
-# 
+```mermaid
+flowchart LR
+    SEL["PortalClient"]
+    API["ApiClient"]
+    INT["ICreditReviewSource"]
+    ENG["Automation Engine"]
+    EVAL["CreditReviewEvaluator"]
+    DB["AutomationRepository"]
 
-# \- .NET 10 SDK
+    SEL --> INT
+    API --> INT
+    INT --> ENG
+    ENG --> EVAL
+    EVAL --> DB
+```
 
-# \- SQL Server (for planned database functionality)
+The interchangeable integration clients demonstrate incremental modernization without replacing the existing business logic.
 
-# \- Git
+### Observed Performance
 
-# 
+| Integration Method | Reviews Processed | Exceptions Detected | Execution Time |
+|---|---:|---:|---:|
+| Selenium | 106 | 152 | 17.68s |
+| REST API | 106 | 152 | 0.86s |
 
-# \### Build
+The REST API eliminated browser navigation overhead and reduced observed end-to-end execution time by approximately 95%.
 
-# 
+Both methods produced matching aggregate exception counts during validation.
 
-# ```powershell
+## Idempotency and Data Integrity
 
-# dotnet restore
+Repeated automation execution must not create duplicate unresolved exceptions.
 
-# dotnet build
+The project implements:
 
-# ```
+- Conditional exception insertion.
+- Transactional batch persistence.
+- SQL Server locking hints during duplicate checks.
+- A unique filtered index on unresolved exceptions.
+- Database-enforced referential integrity.
 
-# 
+The initial Selenium execution inserted 152 exceptions. Subsequent Selenium and REST API executions detected the same exceptions without inserting duplicates.
 
-# \### Run
+The unique filtered index provides an additional database-level safeguard against duplicate open exceptions.
 
-# 
+Resolved exceptions can be detected again if the underlying condition recurs, although an exception resolution workflow is not implemented in the current demonstration.
 
-# ```powershell
+## Execution Audit Logging
 
-# dotnet run --project src/Hfi.BankingLab.Automation
+Each automation execution records:
 
-# ```
+- Automation name and integration method.
+- Execution start time.
+- Execution completion time.
+- Execution status.
+- Number of successfully processed records.
+- Error information when applicable.
 
-# 
+The audit history supports operational monitoring, troubleshooting and performance analysis.
 
-# \## Development Workflow
+## Excel VBA Reporting
 
-# 
+The macro-enabled Excel workbook provides a familiar operational reporting interface.
 
-# This repository follows GitHub Flow:
+Workbook features include:
 
-# 
+- Credit review exception dashboard.
+- Summary metrics.
+- Exception breakdown.
+- Filterable exception detail table.
+- Automation execution history.
+- Execution duration reporting.
+- One-click SQL Server refresh.
+- Error handling and connection cleanup.
 
-# 1\. Create an issue.
+The workbook connects directly to SQL Server using late-bound ADO, ODBC Driver 18 and Windows Authentication.
 
-# 2\. Create a feature branch.
+Reporting queries consume the reusable SQL views. Refreshing the workbook replaces existing report data rather than appending duplicate records.
 
-# 3\. Implement and test changes.
+The exported VBA source is included alongside the workbook for source control and code review.
 
-# 4\. Commit and push changes.
+## Synthetic Data Generation
 
-# 5\. Open a pull request.
+The Python data generation script uses Faker and a fixed random seed to produce reproducible commercial banking test data.
 
-# 6\. Verify automated checks.
+The dataset contains customers across multiple industries, including manufacturing, commercial real estate, transportation, wholesale, retail, construction and professional services.
 
-# 7\. Merge into main.
+The generated scenarios include:
 
-# 
+- Overdue credit reviews.
+- Expired lending facilities.
+- Credit limit violations.
+- Missing financial statements.
+- Incomplete financial information.
+- DSCR covenant breaches.
 
-# \## Disclaimer
+The generator supports repeated execution without duplicating the existing seeded dataset.
 
-# 
+The demonstration uses a fixed business reference date of December 27, 2026.
 
-# This is an independent portfolio project using fictional financial data and simulated banking processes. It is not affiliated with any financial institution.
+## Validation Results
 
+The automation identified the following exceptions within the overdue credit review work queue:
+
+| Exception Type | Count |
+|---|---:|
+| ReviewOverdue | 106 |
+| DscrCovenantBreach | 25 |
+| MissingFinancialStatements | 14 |
+| InvalidFinancialData | 5 |
+| CreditLimitExceeded | 1 |
+| FacilityExpired | 1 |
+| **Total** | **152** |
+
+Validation included independent SQL queries, repeated automation executions, aggregate reconciliation between integration methods and Excel reporting verification.
+
+A database transaction rollback scenario was also tested using a deliberately invalid foreign key insertion.
+
+## Automated Testing
+
+The MSTest suite contains 13 unit tests covering credit review evaluation and DSCR calculation.
+
+Test scenarios include:
+
+- Valid credit reviews.
+- Overdue and completed reviews.
+- DSCR covenant breaches.
+- Exact covenant threshold boundaries.
+- Missing financial statements.
+- Incomplete financial information.
+- Zero and negative debt service.
+- Credit limit violations.
+- Expired facilities.
+- Multiple simultaneous exceptions.
+
+All 13 tests passed in the validated Release build.
+
+A deliberate mutation of the DSCR threshold comparison was introduced temporarily to verify that the boundary test detected the regression.
+
+## Continuous Integration
+
+GitHub Actions executes the .NET continuous integration pipeline on pushes and pull requests.
+
+The pipeline performs:
+
+1. Repository checkout.
+2. .NET SDK configuration.
+3. Dependency restoration.
+4. Release compilation.
+5. Automated unit testing.
+
+Database integration, browser automation and Excel VBA execution are currently validated locally rather than through the CI pipeline.
+
+## Development Workflow
+
+Features are managed through GitHub Issues, feature branches, pull requests and GitHub Projects.
+
+Custom PowerShell scripts streamline the development lifecycle:
+
+| Script | Purpose |
+|---|---|
+| `scripts/start-feature.ps1` | Create issue, feature branch and project status |
+| `scripts/submit-feature.ps1` | Build, test, commit, push and create pull request |
+| `scripts/complete-feature.ps1` | Verify CI, merge, synchronize main and update project status |
+
+The scripts incorporate working tree validation, command error handling and confirmation prompts.
+
+## Repository Structure
+
+```text
+hfi-banking-lab/
+├── .github/
+│   └── workflows/
+├── database/
+│   ├── 001_create_database.sql
+│   ├── 002_create_schema.sql
+│   ├── 003_validate_data.sql
+│   ├── 004_test_data.sql
+│   ├── 005_validate_credit_review_automation.sql
+│   └── 006_create_reporting_views.sql
+├── integrations/
+│   └── excel/
+│       ├── CreditReviewReporting.bas
+│       └── HFI_Credit_Review_Report.xlsm
+├── scripts/
+│   ├── generate_data.py
+│   ├── workflow-common.ps1
+│   ├── start-feature.ps1
+│   ├── submit-feature.ps1
+│   └── complete-feature.ps1
+├── src/
+│   ├── Hfi.BankingLab.Automation/
+│   └── Hfi.BankingLab.Portal/
+├── tests/
+│   └── Hfi.BankingLab.Tests/
+├── global.json
+├── Hfi.BankingLab.slnx
+└── README.md
+```
+
+## Local Development Setup
+
+### Prerequisites
+
+- Windows development environment.
+- .NET SDK 10.0.405 or compatible version permitted by `global.json`.
+- SQL Server with Windows Authentication.
+- SQL Server command-line utilities.
+- Python 3.12.
+- Microsoft ODBC Driver for SQL Server.
+- Google Chrome for Selenium automation.
+- Microsoft Excel for VBA reporting.
+
+### Initialize the Database
+
+From the repository root:
+
+```powershell
+sqlcmd -S localhost -E -C -b -i database/001_create_database.sql
+
+sqlcmd -S localhost -d HfiBankingLab -E -C -b -i database/002_create_schema.sql
+
+sqlcmd -S localhost -d HfiBankingLab -E -C -b -i database/006_create_reporting_views.sql
+```
+
+The schema creation script is intended for initial database setup.
+
+### Generate Synthetic Data
+
+Create and activate a Python virtual environment:
+
+```powershell
+python -m venv .venv
+
+.\.venv\Scripts\Activate.ps1
+
+pip install pyodbc==5.5.0 Faker==40.83.0 tzdata==2026.6
+
+python scripts/generate_data.py
+```
+
+Validate the generated dataset:
+
+```powershell
+sqlcmd -S localhost -d HfiBankingLab -E -C -b -i database/004_test_data.sql
+```
+
+### Build and Test
+
+```powershell
+dotnet restore
+
+dotnet build --configuration Release
+
+dotnet test --configuration Release
+```
+
+### Start the Banking Portal
+
+```powershell
+dotnet run --project src/Hfi.BankingLab.Portal
+```
+
+The local development portal is configured to run at:
+
+```text
+http://localhost:5253
+```
+
+### Run Browser Automation
+
+With the portal running, open another terminal:
+
+```powershell
+dotnet run --project src/Hfi.BankingLab.Automation
+```
+
+### Run REST API Automation
+
+```powershell
+dotnet run --project src/Hfi.BankingLab.Automation -- --api
+```
+
+### Validate Automation Results
+
+```powershell
+sqlcmd -S localhost -d HfiBankingLab -E -C -b -i database/005_validate_credit_review_automation.sql
+```
+
+### Open Excel Reporting
+
+Open:
+
+```text
+integrations/excel/HFI_Credit_Review_Report.xlsm
+```
+
+Review the included VBA source before enabling macros in the trusted local development workbook.
+
+Select **Refresh from SQL Server** to retrieve current exception data and automation execution history.
+
+## Security and Production Considerations
+
+This project is a local development demonstration rather than a production banking application.
+
+Production implementation would require additional controls, including:
+
+- Authentication and role-based authorization.
+- Least-privilege database access.
+- Managed configuration and secrets.
+- Trusted TLS certificates.
+- API access controls and monitoring.
+- Sensitive data protection.
+- Formal audit retention policies.
+- Automated integration and end-to-end testing.
+- Concurrency and crash recovery validation.
+- Deployment infrastructure and operational monitoring.
+- Regulatory and organizational compliance review.
+
+The current implementation uses local Windows Authentication and development certificate trust settings.
+
+## Known Limitations
+
+- The business reference date is fixed for reproducible demonstrations.
+- The REST API and portal do not implement authentication.
+- Exception resolution and remediation workflows are not implemented.
+- Duplicate detections are not recorded as separate per-run exception history.
+- Audit completion and exception persistence use separate database operations.
+- Interrupted execution recovery and concurrent execution require further testing.
+- Selenium depends on the portal's HTML structure.
+- Selenium and REST API parity has been validated using aggregate results rather than automated record-by-record comparison.
+- Excel refresh is not atomic across worksheets.
+- The CI pipeline does not execute database, browser or VBA integration tests.
+- The PowerShell workflow scripts require improved recovery from partial failures and CI registration delays.
+- Performance measurements are illustrative local results.
+
+## About HFI
+
+**Here For IT Solutions Inc.**
+
+Business process automation, enterprise systems integration, software development and data-driven operational solutions.
+
+HFI Banking Lab demonstrates practical approaches to modernizing enterprise workflows while maintaining compatibility with existing business systems.
+
+Website: https://hereforit.ca
+---
+
+## Application Showcase
+
+### Commercial Banking Portfolio Dashboard
+
+![Portfolio Dashboard](docs/screenshots/01-portfolio-dashboard.png)
+
+### Credit Review Work Queue
+
+![Credit Review Queue](docs/screenshots/02-credit-review-queue.png)
+
+### Individual Credit Review
+
+![Credit Review Details](docs/screenshots/03-credit-review-details.png)
+
+### Excel Operational Reporting Dashboard
+
+![Excel Dashboard](docs/screenshots/04-excel-dashboard.png)
+
+### Exception Reporting
+
+![Exception Reporting](docs/screenshots/05-excel-exceptions.png)
+
+### Automation Execution History
+
+![Automation History](docs/screenshots/06-automation-history.png)
+
+---
+
+**Copyright (c) 2026 Here For IT Solutions Inc. All rights reserved.**
+
+See [COPYRIGHT.txt](COPYRIGHT.txt) for usage information.
