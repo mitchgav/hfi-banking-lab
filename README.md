@@ -10,6 +10,18 @@ The project demonstrates legacy browser automation, REST API modernization, rela
 
 All customer and financial information is synthetic. This project is independent and is not affiliated with any financial institution.
 
+## Live Demonstration
+
+- **[Launch the live Azure application](https://hfi-banking-lab.azurewebsites.net)**
+- [Commercial Banking case study](https://hereforit.ca/labs/commercial-banking)
+- [Live credit review queue](https://hfi-banking-lab.azurewebsites.net/CreditReviews)
+- [Live REST API — overdue review identifiers](https://hfi-banking-lab.azurewebsites.net/api/credit-reviews)
+- [Successful CI/CD workflow run](https://github.com/mitchgav/hfi-banking-lab/actions/runs/52388287006)
+
+The public portal and REST API are read-only demonstrations backed by Azure SQL Database. The Selenium and REST automation executables and Excel workbook are currently run locally. The cloud database contains a migrated snapshot of the synthetic dataset and validated automation results.
+
+The free hosting tier and serverless database may introduce startup delays after inactivity. Availability is subject to free-tier resource limits.
+
 ## Project Highlights
 
 | Metric | Result |
@@ -49,10 +61,16 @@ Performance measurements represent individual executions in a local development 
 | MSTest | Automated unit testing |
 | PowerShell | Development workflow automation |
 | Git / GitHub | Source control and collaboration |
-| GitHub Actions | Continuous integration |
+| GitHub Actions | Continuous integration and deployment |
+| Azure App Service | Linux-hosted ASP.NET Core application |
+| Azure SQL Database | Cloud relational database |
+| Microsoft Entra ID | Managed identity and federated authentication |
+| OpenID Connect (OIDC) | Passwordless GitHub Actions authentication to Azure |
 | GitHub Projects | Feature and issue management |
 
 ## System Architecture
+
+### Local integration architecture
 
 ```mermaid
 flowchart TD
@@ -87,6 +105,23 @@ flowchart TD
 The architecture separates data access, presentation, integration, business logic, persistence and reporting.
 
 Both automation clients implement a shared interface, allowing the underlying integration method to change without rewriting the business rules or persistence logic.
+
+### Cloud deployment architecture
+
+```mermaid
+flowchart TD
+    DEV["Developer workstation"] --> GH["GitHub repository / main"]
+    GH --> CI["GitHub Actions: build and test"]
+    CI --> CD["Publish Linux package and deploy"]
+    CD -->|OIDC federation| ENTRA["Microsoft Entra ID"]
+    CD -->|Authorized deployment| APP["Azure App Service / ASP.NET Core"]
+    VISITOR["Public demo visitor"] -->|HTTPS| APP
+    APP -->|Managed identity / encrypted SQL connection| SQL[("Azure SQL Database")]
+    CD -->|REST API smoke test| APP
+    PORTFOLIO["HFI website / Netlify"] -->|Live demo link| APP
+```
+
+The cloud deployment is separate from the local automation environment. The public application does not execute automation jobs or modify credit review data.
 
 ## Business Scenario
 
@@ -183,7 +218,7 @@ Features include:
 - Financial statement history.
 - Missing financial information indicators.
 
-The portal uses SQL Server as its underlying data source.
+The portal uses SQL Server locally and Azure SQL Database in the hosted environment.
 
 ## Browser Automation
 
@@ -343,7 +378,7 @@ All 13 tests passed in the validated Release build.
 
 A deliberate mutation of the DSCR threshold comparison was introduced temporarily to verify that the boundary test detected the regression.
 
-## Continuous Integration
+## Continuous Integration and Deployment
 
 GitHub Actions executes the .NET continuous integration pipeline on pushes and pull requests.
 
@@ -355,7 +390,39 @@ The pipeline performs:
 4. Release compilation.
 5. Automated unit testing.
 
-Database integration, browser automation and Excel VBA execution are currently validated locally rather than through the CI pipeline.
+After a successful build on a push to `main`, a separate Linux deployment job:
+
+1. Publishes the ASP.NET Core portal for `linux-x64`.
+2. Creates a ZIP deployment package using Linux-compatible paths.
+3. Authenticates to Azure through GitHub OIDC and Microsoft Entra workload identity federation, without a stored client secret.
+4. Deploys the package to Azure App Service.
+5. Calls the live REST API and verifies that it returns 106 integer review identifiers.
+
+Pull requests run build and test checks without deploying to production. Production deployments are serialized using a GitHub Actions concurrency group.
+
+The [validated workflow run](https://github.com/mitchgav/hfi-banking-lab/actions/runs/52388287006) completed successfully on December 28, 2026: build and test in 65 seconds and deployment in 56 seconds. These are individual job durations, not a deployment SLA.
+
+Database integration, browser automation and Excel VBA execution are currently validated locally rather than through the CI pipeline. The live API smoke test provides a limited post-deployment connectivity and response check.
+
+## Azure Hosting and Identity
+
+| Component | Configuration |
+|---|---|
+| Application | Azure App Service, Linux F1 free tier, .NET 10 |
+| Database | Azure SQL Database, serverless free offer with auto-pause at free allowance exhaustion |
+| Region | Canada East |
+| Application-to-database authentication | System-assigned managed identity |
+| Database authorization | Explicit SELECT grants on required tables and reporting views |
+| Deployment authentication | GitHub OIDC federated credential restricted to the repository main branch |
+| Deployment authorization | Website Contributor scoped to the individual web app |
+| Transport | HTTPS-only web app and encrypted SQL connection with certificate validation |
+| Configuration | App Service environment settings; no database password in source control |
+
+The SQL server uses selected-network firewall rules for App Service possible outbound IP addresses and authorized administrative access. These outbound addresses are shared and may change; they are not a private network boundary.
+
+The local schema, reporting views and synthetic records were migrated to Azure SQL. Validation confirmed all six tables, three reporting views, matching table counts, enabled and trusted foreign keys, the unique filtered exception index, and matching exception summaries and execution history. The migration was not atomic and validation did not include a full row-by-row comparison.
+
+The hosted demo uses free-tier resources, but actual consumption and billing should be monitored. No guarantee of zero cost or continuous availability is implied.
 
 ## Development Workflow
 
@@ -405,6 +472,8 @@ hfi-banking-lab/
 ```
 
 ## Local Development Setup
+
+The following instructions reproduce the local environment, including the automation executables and Excel workbook. Azure resources are not required to run these steps. The hosted demo is already available at the link above; provisioning a separate cloud deployment requires Azure resources, identity configuration and deployment permissions.
 
 ### Prerequisites
 
@@ -507,7 +576,7 @@ Select **Refresh from SQL Server** to retrieve current exception data and automa
 
 ## Security and Production Considerations
 
-This project is a local development demonstration rather than a production banking application.
+This project is a publicly hosted synthetic-data demonstration rather than a production banking application. The cloud portal has read-only database access, but the public portal and API do not authenticate visitors.
 
 Production implementation would require additional controls, including:
 
@@ -523,7 +592,7 @@ Production implementation would require additional controls, including:
 - Deployment infrastructure and operational monitoring.
 - Regulatory and organizational compliance review.
 
-The current implementation uses local Windows Authentication and development certificate trust settings.
+The local implementation uses Windows Authentication and development certificate trust settings. The hosted application instead uses Microsoft Entra managed identity, explicit database read permissions and certificate-validated encrypted SQL connections. Deployment uses OIDC federation rather than a stored Azure client secret.
 
 ## Known Limitations
 
@@ -539,6 +608,11 @@ The current implementation uses local Windows Authentication and development cer
 - The CI pipeline does not execute database, browser or VBA integration tests.
 - The PowerShell workflow scripts require improved recovery from partial failures and CI registration delays.
 - Performance measurements are illustrative local results.
+- The hosted database is a migrated snapshot; local automation runs do not automatically synchronize to Azure.
+- The public application does not trigger automation jobs or provide interactive cloud Excel reporting.
+- Free-tier resource limits and cold starts may affect availability and response times.
+- The deployment pipeline has no automated rollback; the smoke test checks the expected fixed dataset response, not full application functionality or deployed version identity.
+- Branch protection, stronger operational monitoring and dependency/action maintenance remain future improvements.
 
 ## About HFI
 
