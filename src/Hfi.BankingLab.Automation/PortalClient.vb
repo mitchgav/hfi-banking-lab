@@ -1,10 +1,12 @@
 Imports System
 Imports System.Collections.Generic
 Imports System.Globalization
+Imports System.Linq
 Imports OpenQA.Selenium
 Imports OpenQA.Selenium.Support.UI
 
 Public Class PortalClient
+    Implements ICreditReviewSource
 
     Private ReadOnly _driver As IWebDriver
     Private ReadOnly _wait As WebDriverWait
@@ -16,87 +18,79 @@ Public Class PortalClient
         _baseUrl = baseUrl.TrimEnd("/"c)
 
         _wait = New WebDriverWait(
-            _driver, TimeSpan.FromSeconds(10)
-        )
+            _driver, TimeSpan.FromSeconds(10))
 
     End Sub
 
-    Public Function GetOverdueReviewUrls() As List(Of String)
+    Public Function GetOverdueReviewUrls() As List(Of String) _
+        Implements ICreditReviewSource.GetOverdueReviewUrls
 
         _driver.Navigate().GoToUrl(_baseUrl)
 
-        Dim reviewsLink = _wait.Until(
+        _wait.Until(
             Function(d) d.FindElement(
-                By.Id("nav-credit-reviews")
-            )
+                By.Id("nav-credit-reviews"))
+        ).Click()
+
+        Dim previousCount = _wait.Until(
+            Function(d) d.FindElement(
+                By.Id("review-count"))
         )
 
-        reviewsLink.Click()
-
-        Dim reviewCount = _wait.Until(
-            Function(d) d.FindElement(By.Id("review-count"))
-        )
-
-        Console.WriteLine($"Credit reviews found: {reviewCount.Text}")
-
-        Dim statusDropdown As New SelectElement(
+        Dim statusFilter As New SelectElement(
             _driver.FindElement(By.Id("review-status"))
         )
 
-        statusDropdown.SelectByValue("Overdue")
-
-        Dim previousCount = _driver.FindElement(
-            By.Id("review-count")
-        )
+        statusFilter.SelectByValue("Overdue")
 
         _driver.FindElement(
             By.Id("review-filter-button")
         ).Click()
 
-        ' Wait for the filtered page to replace the original
-
         _wait.Until(
             Function(d)
+
                 Try
-                    Dim oldText = previousCount.Text
+                    Dim displayed = previousCount.Displayed
                     Return False
+
                 Catch ex As StaleElementReferenceException
                     Return True
+
                 End Try
+
             End Function
         )
 
-        Dim overdueCount = _wait.Until(
-            Function(d) d.FindElement(By.Id("review-count"))
+        Dim reviewCount = _wait.Until(
+            Function(d) d.FindElement(
+                By.Id("review-count"))
         )
 
-        Console.WriteLine($"Overdue credit reviews: {overdueCount.Text}")
-
-        Dim reviewLinks = _driver.FindElements(
+        Dim reviewUrls = _driver.FindElements(
             By.CssSelector("a.review-detail-link")
-        )
+        ).Select(
+            Function(element) element.GetAttribute("href")
+        ).ToList()
 
-        Dim reviewUrls As New List(Of String)
-
-        For Each link In reviewLinks
-            reviewUrls.Add(link.GetAttribute("href"))
-        Next
+        Console.WriteLine(reviewCount.Text)
+        Console.WriteLine(
+            $"Review links collected: {reviewUrls.Count}")
 
         Return reviewUrls
 
     End Function
 
     Public Function GetCreditReview(
-        reviewUrl As String
-    ) As CreditReview
+        reviewUrl As String) As CreditReview _
+        Implements ICreditReviewSource.GetCreditReview
 
         _driver.Navigate().GoToUrl(reviewUrl)
 
         _wait.Until(
-            Function(d) d.FindElement(By.Id("company-name"))
+            Function(d) d.FindElement(
+                By.Id("company-name"))
         )
-
-        ' Populate the credit review data model
 
         Dim review As New CreditReview With {
             .ReviewId = Integer.Parse(ReadText("review-id")),
@@ -104,23 +98,23 @@ Public Class PortalClient
             .CompanyName = ReadText("company-name"),
             .FacilityNumber = ReadText("facility-number"),
             .CreditLimit = ParseCurrency(ReadText("credit-limit")),
-            .OutstandingBalance = ParseCurrency(ReadText("outstanding-balance")),
+            .OutstandingBalance = ParseCurrency(
+                ReadText("outstanding-balance")),
             .MinimumDscr = Decimal.Parse(
                 ReadText("minimum-dscr"),
-                CultureInfo.InvariantCulture
-            ),
+                CultureInfo.InvariantCulture),
             .MaturityDate = ParseDate(ReadText("maturity-date")),
             .DueDate = ParseDate(ReadText("review-due-date")),
             .Status = ReadText("review-status")
         }
 
-        ' Retrieve financial statements
-
         Dim financialRows = _driver.FindElements(
-            By.CssSelector("#financial-statements-table tbody tr")
+            By.CssSelector(
+                "#financial-statements-table tbody tr")
         )
 
-        review.HasFinancialStatements = financialRows.Count > 0
+        review.HasFinancialStatements =
+            financialRows.Count > 0
 
         If review.HasFinancialStatements Then
 
@@ -144,18 +138,19 @@ Public Class PortalClient
 
     End Function
 
-    ' Helper methods
+    Private Function ReadText(id As String) As String
 
-    Private Function ReadText(elementId As String) As String
-
-        Return _driver.FindElement(By.Id(elementId)).Text
+        Return _driver.FindElement(
+            By.Id(id)
+        ).Text.Trim()
 
     End Function
 
     Private Function ParseCurrency(value As String) As Decimal
 
         Return Decimal.Parse(
-            value.Replace("$", ""),
+            value.Replace("$", "").Trim(),
+            NumberStyles.Number,
             CultureInfo.InvariantCulture
         )
 
@@ -172,8 +167,7 @@ Public Class PortalClient
     End Function
 
     Private Function ParseNullableDecimal(
-        value As String
-    ) As Decimal?
+        value As String) As Decimal?
 
         Dim result As Decimal
 

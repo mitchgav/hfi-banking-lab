@@ -1,5 +1,6 @@
 Imports System
 Imports System.Collections.Generic
+Imports System.Diagnostics
 Imports System.Linq
 Imports OpenQA.Selenium.Chrome
 
@@ -16,6 +17,18 @@ Module Program
 
         Dim asOfDate As New DateTime(2026, 12, 27)
 
+        Dim useApi As Boolean =
+            args.Any(Function(arg) arg.Equals(
+                "--api", StringComparison.OrdinalIgnoreCase))
+
+        Dim integrationMethod As String =
+            If(useApi, "REST API", "Selenium")
+
+        Dim automationName As String =
+            If(useApi,
+               "CreditReviewAutomation.Api",
+               "CreditReviewAutomation.Selenium")
+
         Dim repository As New AutomationRepository(connectionString)
         Dim evaluator As New CreditReviewEvaluator()
 
@@ -28,66 +41,90 @@ Module Program
         Dim attemptedCount As Integer = 0
         Dim runId As Long = 0
 
+        Dim timer As Stopwatch = Stopwatch.StartNew()
+
         Console.WriteLine("HFI Banking Lab")
         Console.WriteLine("Starting credit review automation...")
+        Console.WriteLine($"Integration method: {integrationMethod}")
         Console.WriteLine($"Simulation date: {asOfDate:yyyy-MM-dd}")
 
         Try
 
-            ' Create the execution audit record
-
-            runId = repository.StartRun("CreditReviewAutomation")
+            runId = repository.StartRun(automationName)
 
             Console.WriteLine($"Automation Run ID: {runId}")
 
-            Using driver As New ChromeDriver()
+            Dim processReviews As Action(Of ICreditReviewSource) =
+                Sub(source)
 
-                driver.Manage().Window.Maximize()
+                    Dim reviewUrls = source.GetOverdueReviewUrls()
 
-                Dim portal As New PortalClient(driver, baseUrl)
-                Dim reviewUrls = portal.GetOverdueReviewUrls()
+                    Console.WriteLine(
+                        $"Reviews selected: {reviewUrls.Count}")
 
-                Console.WriteLine($"Reviews selected: {reviewUrls.Count}")
+                    For Each reviewUrl In reviewUrls
 
-                For Each reviewUrl In reviewUrls
+                        attemptedCount += 1
 
-                    attemptedCount += 1
+                        Try
 
-                    Try
+                            Dim review =
+                                source.GetCreditReview(reviewUrl)
 
-                        Dim review = portal.GetCreditReview(reviewUrl)
+                            Dim exceptions =
+                                evaluator.Evaluate(review, asOfDate)
 
-                        Dim exceptions = evaluator.Evaluate(
-                            review, asOfDate
-                        )
+                            allExceptions.AddRange(exceptions)
 
-                        allExceptions.AddRange(exceptions)
+                            successfulCount += 1
 
-                        successfulCount += 1
+                            Console.WriteLine(
+                                $"[{attemptedCount}/{reviewUrls.Count}] " &
+                                $"Review {review.ReviewId} | " &
+                                $"{review.CompanyName} | " &
+                                $"{exceptions.Count} exception(s)"
+                            )
 
-                        Console.WriteLine(
-                            $"[{attemptedCount}/{reviewUrls.Count}] " &
-                            $"Review {review.ReviewId} | " &
-                            $"{review.CompanyName} | " &
-                            $"{exceptions.Count} exception(s)"
-                        )
+                        Catch ex As Exception
 
-                    Catch ex As Exception
+                            failedCount += 1
 
-                        failedCount += 1
+                            Dim errorDetail =
+                                $"Review URL: {reviewUrl} | {ex.Message}"
 
-                        Dim errorDetail =
-                            $"Review URL: {reviewUrl} | {ex.Message}"
+                            technicalErrors.Add(errorDetail)
 
-                        technicalErrors.Add(errorDetail)
+                            Console.WriteLine($"ERROR: {errorDetail}")
 
-                        Console.WriteLine($"ERROR: {errorDetail}")
+                        End Try
 
-                    End Try
+                    Next
 
-                Next
+                End Sub
 
-            End Using
+            ' Select the integration method
+
+            If useApi Then
+
+                Using api As New ApiClient(baseUrl)
+
+                    processReviews(api)
+
+                End Using
+
+            Else
+
+                Using driver As New ChromeDriver()
+
+                    driver.Manage().Window.Maximize()
+
+                    Dim portal As New PortalClient(driver, baseUrl)
+
+                    processReviews(portal)
+
+                End Using
+
+            End If
 
             ' Persist detected exceptions
 
@@ -98,7 +135,7 @@ Module Program
                 runId, allExceptions
             )
 
-            ' Determine the overall execution status
+            ' Determine execution status
 
             Dim runStatus As String =
                 If(failedCount = 0, "Succeeded", "Failed")
@@ -119,6 +156,8 @@ Module Program
                 Environment.ExitCode = 1
             End If
 
+            timer.Stop()
+
             ' Display consolidated execution summary
 
             Console.WriteLine()
@@ -126,7 +165,10 @@ Module Program
             Console.WriteLine("AUTOMATION RUN SUMMARY")
             Console.WriteLine("========================================")
             Console.WriteLine($"Run ID: {runId}")
+            Console.WriteLine($"Integration method: {integrationMethod}")
             Console.WriteLine($"Status: {runStatus}")
+            Console.WriteLine(
+                $"Execution time: {timer.Elapsed.TotalSeconds:F2} seconds")
             Console.WriteLine($"Reviews attempted: {attemptedCount}")
             Console.WriteLine($"Successfully processed: {successfulCount}")
             Console.WriteLine($"Technical failures: {failedCount}")
@@ -153,9 +195,14 @@ Module Program
 
         Catch ex As Exception
 
+            timer.Stop()
+
             Environment.ExitCode = 1
 
             Console.WriteLine($"FATAL ERROR: {ex.Message}")
+
+            Console.WriteLine(
+                $"Execution time: {timer.Elapsed.TotalSeconds:F2} seconds")
 
             If runId > 0 Then
 

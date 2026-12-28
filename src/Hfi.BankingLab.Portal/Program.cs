@@ -1,7 +1,10 @@
+using Hfi.BankingLab.Portal.Data;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// Register application services.
 builder.Services.AddRazorPages();
+builder.Services.AddScoped<CreditReviewRepository>();
 
 var app = builder.Build();
 
@@ -9,18 +12,41 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
 app.UseHttpsRedirection();
-
 app.UseRouting();
-
 app.UseAuthorization();
 
 app.MapStaticAssets();
+
 app.MapRazorPages()
    .WithStaticAssets();
+
+// REST API endpoints.
+app.MapGet("/api/credit-reviews",
+    async (CreditReviewRepository repository) =>
+    {
+        var asOfDate = new DateTime(2026, 12, 27);
+
+        var reviewIds =
+            await repository.GetOverdueReviewIdsAsync(asOfDate);
+
+        return Results.Ok(reviewIds);
+    });
+
+app.MapGet("/api/credit-reviews/{id:int}",
+    async (int id, CreditReviewRepository repository) =>
+    {
+        var review = await repository.GetByIdAsync(id);
+
+        if (review is null)
+        {
+            return Results.NotFound();
+        }
+
+        return Results.Ok(review);
+    });
 
 app.Run();
