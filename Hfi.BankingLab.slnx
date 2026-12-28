@@ -3,4 +3,7 @@
     <Project Path="src/Hfi.BankingLab.Automation/Hfi.BankingLab.Automation.vbproj" />
     <Project Path="src/Hfi.BankingLab.Portal/Hfi.BankingLab.Portal.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Hfi.BankingLab.Tests/Hfi.BankingLab.Tests.vbproj" />
+  </Folder>
 </Solution>
