@@ -10,6 +10,19 @@ Module Program
 
         Const baseUrl As String = "http://localhost:5253"
 
+        ' Interactive demonstration mode operates independently
+        ' of the existing SQL-backed automation workflow.
+        If args.Any(Function(arg) arg.Equals(
+            "--demo", StringComparison.OrdinalIgnoreCase)) Then
+
+            Dim runner As New Demo.DemoRunner(baseUrl)
+
+            Environment.ExitCode = runner.Run()
+
+            Return
+
+        End If
+
         Const connectionString As String =
             "Server=localhost;Database=HfiBankingLab;" &
             "Integrated Security=True;Encrypt=True;" &
