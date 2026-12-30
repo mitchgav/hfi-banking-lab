@@ -76,7 +76,6 @@ function Set-ProjectStatus {
     )
 }
 
-
 function Wait-PullRequestChecks {
     param(
         [Parameter(Mandatory)]
@@ -128,88 +127,106 @@ function Wait-PullRequestChecks {
             }
         )
 
-        $missing = @(
+        $missingRequired = @(
+            $RequiredSuccessChecks | Where-Object {
+                $_ -notin $workflowChecks.name
+            }
+        )
+
+        $missingExpected = @(
             $ExpectedChecks | Where-Object {
                 $_ -notin $workflowChecks.name
             }
         )
 
-        if ($missing.Count -gt 0) {
-            if ($completionTimer) {
-                throw "Previously registered CI checks are no longer visible."
+        if (-not $completionTimer) {
+            if ($missingRequired.Count -gt 0) {
+                if ($registrationTimer.Elapsed.TotalSeconds -ge
+                    $RegistrationTimeoutSeconds) {
+                    throw "CI registration timed out. Missing: $($missingRequired -join ', ')"
+                }
+
+                Write-Host "Waiting for registration: $($missingRequired -join ', ')" `
+                    -ForegroundColor Yellow
+
+                Start-Sleep -Seconds $PollIntervalSeconds
+                continue
             }
 
-            if ($registrationTimer.Elapsed.TotalSeconds -ge
-                $RegistrationTimeoutSeconds) {
-                throw "CI registration timed out. Missing: $($missing -join ', ')"
-            }
+            $completionTimer = [System.Diagnostics.Stopwatch]::StartNew()
 
-            Write-Host "Waiting for registration: $($missing -join ', ')" `
-                -ForegroundColor Yellow
+            Write-Host "Required CI checks registered." `
+                -ForegroundColor Cyan
         }
-        else {
-            if (-not $completionTimer) {
-                $completionTimer = [System.Diagnostics.Stopwatch]::StartNew()
 
-                Write-Host "All expected CI checks registered." `
-                    -ForegroundColor Cyan
-            }
+        if ($missingRequired.Count -gt 0) {
+            throw "Previously registered required CI checks are no longer visible."
+        }
 
-            $failed = @()
-            $pending = @()
+        $failed = @()
+        $pending = @()
 
-            foreach ($check in $checks) {
-                if ($check.__typename -eq "CheckRun") {
-                    if ($check.status -ne "COMPLETED") {
-                        $pending += $check
-                    }
-                    elseif (
-                        $check.workflowName -eq $WorkflowName -and
-                        $check.name -in $RequiredSuccessChecks
-                    ) {
-                        if ($check.conclusion -ne "SUCCESS") {
-                            $failed += $check
-                        }
-                    }
-                    elseif ($check.conclusion -notin @(
-                        "SUCCESS", "SKIPPED", "NEUTRAL"
-                    )) {
+        foreach ($check in $checks) {
+            if ($check.__typename -eq "CheckRun") {
+                if ($check.status -ne "COMPLETED") {
+                    $pending += $check
+                }
+                elseif (
+                    $check.workflowName -eq $WorkflowName -and
+                    $check.name -in $RequiredSuccessChecks
+                ) {
+                    if ($check.conclusion -ne "SUCCESS") {
                         $failed += $check
                     }
                 }
-                elseif ($check.__typename -eq "StatusContext") {
-                    switch ($check.state) {
-                        "SUCCESS" {}
-                        "PENDING" { $pending += $check }
-                        "EXPECTED" { $pending += $check }
-                        default { $failed += $check }
-                    }
-                }
-                else {
-                    throw "Unrecognized CI check type."
+                elseif ($check.conclusion -notin @(
+                    "SUCCESS", "SKIPPED", "NEUTRAL"
+                )) {
+                    $failed += $check
                 }
             }
-
-            if ($failed.Count -gt 0) {
-                $failed | Format-Table `
-                    name, context, status, conclusion, state |
-                    Out-Host
-
-                throw "One or more CI checks failed."
+            elseif ($check.__typename -eq "StatusContext") {
+                switch ($check.state) {
+                    "SUCCESS" {}
+                    "PENDING" { $pending += $check }
+                    "EXPECTED" { $pending += $check }
+                    default { $failed += $check }
+                }
             }
-
-            if ($pending.Count -eq 0) {
-                Write-Host "`nAll expected CI checks passed." `
-                    -ForegroundColor Green
-
-                return
+            else {
+                throw "Unrecognized CI check type."
             }
+        }
 
-            if ($completionTimer.Elapsed.TotalSeconds -ge
-                $CompletionTimeoutSeconds) {
-                throw "Timed out waiting for CI check completion."
-            }
+        if ($failed.Count -gt 0) {
+            $failed | Format-Table `
+                name, context, status, conclusion, state |
+                Out-Host
 
+            throw "One or more CI checks failed."
+        }
+
+        if (
+            $pending.Count -eq 0 -and
+            $missingExpected.Count -eq 0
+        ) {
+            Write-Host "`nAll expected CI checks passed." `
+                -ForegroundColor Green
+
+            return
+        }
+
+        if ($completionTimer.Elapsed.TotalSeconds -ge
+            $CompletionTimeoutSeconds) {
+            throw "Timed out waiting for CI check completion. Missing: $($missingExpected -join ', ')"
+        }
+
+        if ($missingExpected.Count -gt 0) {
+            Write-Host "Waiting for dependent checks: $($missingExpected -join ', ')" `
+                -ForegroundColor Yellow
+        }
+
+        if ($pending.Count -gt 0) {
             Write-Host "$($pending.Count) CI check(s) pending..."
         }
 

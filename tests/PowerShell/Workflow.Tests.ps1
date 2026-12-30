@@ -259,3 +259,52 @@ Describe "Submit feature resume mode" {
         Should -Invoke Invoke-Checked -Times 1 -Exactly
     }
 }
+
+Describe "Delayed dependent check registration" {
+
+    BeforeEach {
+        $script:pollCount = 0
+
+        Mock Write-Host {}
+    }
+
+    It "Allows dependent checks to register after the initial registration timeout" {
+
+        Mock Invoke-Checked {
+            $script:pollCount++
+
+            if ($script:pollCount -le 2) {
+                $queuedBuild = New-Check `
+                    -Name "Build and Test" `
+                    -Status "QUEUED" `
+                    -Conclusion ""
+
+                return New-CheckResponse -Checks @(
+                    $queuedBuild
+                )
+            }
+
+            $buildSuccess = New-Check `
+                -Name "Build and Test"
+
+            $deploySkipped = New-Check `
+                -Name "Deploy to Azure" `
+                -Conclusion "SKIPPED"
+
+            New-CheckResponse -Checks @(
+                $buildSuccess
+                $deploySkipped
+            )
+        }
+
+        {
+            Wait-PullRequestChecks `
+                -PullRequest "21" `
+                -RegistrationTimeoutSeconds 1 `
+                -CompletionTimeoutSeconds 10 `
+                -PollIntervalSeconds 1
+        } | Should -Not -Throw
+
+        Should -Invoke Invoke-Checked -Times 3 -Exactly
+    }
+}
