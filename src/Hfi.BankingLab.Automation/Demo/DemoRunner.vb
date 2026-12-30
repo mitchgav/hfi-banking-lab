@@ -27,7 +27,9 @@ Namespace Demo
         ''' Executes the browser automation and returns a process
         ''' exit code indicating overall execution success.
         ''' </summary>
-        Public Function Run() As Integer
+        Public Function Run(
+            Optional existingRunId As Guid? = Nothing,
+            Optional unattended As Boolean = False) As Integer
 
             Dim timer = Stopwatch.StartNew()
             Dim reporter As DemoProgressReporter = Nothing
@@ -46,9 +48,31 @@ Namespace Demo
 
             Try
 
-                Using driver As New ChromeDriver()
+                Dim outputDirectory = Path.Combine(
+                    Directory.GetCurrentDirectory(), "artifacts", "demo-runs")
 
-                    driver.Manage().Window.Maximize()
+                If unattended AndAlso Not existingRunId.HasValue Then
+                    Throw New ArgumentException("Unattended execution requires a run ID.")
+                End If
+
+                ' Publish startup progress before initializing Chrome.
+                If existingRunId.HasValue Then
+                    reporter = New DemoProgressReporter(
+                        existingRunId.Value, outputDirectory, presentationDelayMs:=1000)
+                    reporter.Report("BrowserStarting", "Initializing Chrome WebDriver.")
+                End If
+
+                Dim options As New ChromeOptions()
+                If unattended Then
+                    options.AddArgument("--headless=new")
+                    options.AddArgument("--window-size=1440,1000")
+                End If
+
+                Using driver As New ChromeDriver(options)
+
+                    If Not unattended Then
+                        driver.Manage().Window.Maximize()
+                    End If
 
                     Dim demoPortal As New DemoPortalClient(
                         driver, _baseUrl)
@@ -58,17 +82,24 @@ Namespace Demo
 
                     Dim evaluator As New CreditReviewEvaluator()
 
-                    ' Initialize an isolated demonstration dataset.
-                    Dim queueUrl = demoPortal.InitializeRun()
+                    Dim queueUrl As String
 
-                    ' Use the same run identifier for browser data and progress artifacts.
-                    Dim queueUri As New Uri(queueUrl)
-                    Dim runId = Guid.Parse(queueUri.Segments.Last().Trim("/"c))
-                    Dim outputDirectory = Path.Combine(
-                        Directory.GetCurrentDirectory(), "artifacts", "demo-runs")
-
-                    reporter = New DemoProgressReporter(
-                        runId, outputDirectory, presentationDelayMs:=1000)
+                    If existingRunId.HasValue Then
+                        ' Attach to the dataset allocated by the portal.
+                        queueUrl = $"{_baseUrl.TrimEnd("/"c)}/Demo/LegacyQueue/{existingRunId.Value:D}"
+                        driver.Navigate().GoToUrl(queueUrl)
+                        Dim queueWait As New OpenQA.Selenium.Support.UI.WebDriverWait(
+                            driver, TimeSpan.FromSeconds(10))
+                        queueWait.Until(Function(d) d.FindElement(
+                            OpenQA.Selenium.By.Id("credit-reviews-table")))
+                    Else
+                        ' Preserve browser-based initialization for manual runs.
+                        queueUrl = demoPortal.InitializeRun()
+                        Dim queueUri As New Uri(queueUrl)
+                        Dim runId = Guid.Parse(queueUri.Segments.Last().Trim("/"c))
+                        reporter = New DemoProgressReporter(
+                            runId, outputDirectory, presentationDelayMs:=1000)
+                    End If
 
                     reporter.Report(
                         "RunInitialized",
@@ -309,20 +340,14 @@ Namespace Demo
                     Console.WriteLine(
                         "========================================")
 
-                    ' Local development only: allow inspection
-                    ' before disposing of the browser session.
-                    Console.WriteLine()
-                    Console.WriteLine(
-                        "Press Enter to close the browser.")
+                    ' Only interactive operators need to inspect the open browser.
+                    If Not unattended Then
+                        Console.WriteLine()
+                        Console.WriteLine("Press Enter to close the browser.")
+                        Console.ReadLine()
+                    End If
 
-                    Console.ReadLine()
-
-                    Return If(
-                        failedCount = 0 AndAlso
-                        rejectedCount = 0 AndAlso
-                        reviewUrls.Count > 0 AndAlso
-                        verifiedCount = reviewUrls.Count,
-                        0, 1)
+                    Return If(runSucceeded, 0, 1)
 
                 End Using
 
