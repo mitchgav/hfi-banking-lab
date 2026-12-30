@@ -1,0 +1,62 @@
+@page
+@model Hfi.BankingLab.Portal.Pages.Demo.IndexModel
+
+@{
+    ViewData["Title"] = "Interactive Automation Demo";
+}
+
+<div class="container py-4">
+
+    <span class="badge bg-secondary mb-3">
+        HFI Banking Lab
+    </span>
+
+    <h1>Commercial Credit Review Automation</h1>
+
+    <p class="lead">
+        An interactive demonstration of enterprise browser
+        automation using VB.NET and Selenium WebDriver.
+    </p>
+
+    <div class="card mb-4">
+        <div class="card-body">
+
+            <h5>Demonstration Environment</h5>
+
+            <p>
+                Explore a simulated legacy banking application
+                containing five fictional commercial credit reviews.
+            </p>
+
+            <ul>
+                <li>Credit facility data extraction</li>
+                <li>Financial ratio evaluation</li>
+                <li>Business exception detection</li>
+                <li>Browser-based form submission</li>
+                <li>Idempotency and conflict detection</li>
+            </ul>
+
+            @*
+                Use POST because initializing a demonstration
+                creates new server-side state.
+            *@
+            <form method="post" asp-page-handler="Start">
+
+                <button type="submit"
+                        id="start-demo-button"
+                        class="btn btn-primary">
+                    Initialize Demonstration
+                </button>
+
+            </form>
+
+        </div>
+    </div>
+
+    <p class="small text-muted">
+        All customer records and financial information are
+        synthetic. No real banking systems or customer data
+        are accessed.
+    </p>
+
+</div>
