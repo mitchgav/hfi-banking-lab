@@ -1,8 +1,14 @@
+
+[CmdletBinding(DefaultParameterSetName = "Submit")]
 param(
-    [Parameter(Mandatory)]
+    [Parameter(Mandatory, ParameterSetName = "Submit")]
     [string]$Message,
 
-    [string]$Body = ""
+    [Parameter(ParameterSetName = "Submit")]
+    [string]$Body = "",
+
+    [Parameter(Mandatory, ParameterSetName = "Resume")]
+    [switch]$Resume
 )
 
 . "$PSScriptRoot/workflow-common.ps1"
@@ -14,6 +20,41 @@ if ($branch -notmatch '^feature/(\d+)-.+$') {
 }
 
 $issueNumber = $Matches[1]
+
+$existingPrJson = Invoke-Checked gh @(
+    "pr", "list",
+    "--head", $branch,
+    "--base", "main",
+    "--state", "open",
+    "--json", "number,url"
+)
+
+$existingPrs = @(
+    foreach ($pr in (ConvertFrom-Json -InputObject ($existingPrJson -join "`n"))) {
+        if ($null -ne $pr -and $pr.number -gt 0 -and $pr.url) {
+            $pr
+        }
+    }
+)
+
+if ($Resume) {
+    if ($existingPrs.Count -ne 1) {
+        throw "Expected exactly one open pull request for $branch."
+    }
+
+    $pr = $existingPrs[0]
+
+    Write-Host "`nResuming CI monitoring." -ForegroundColor Cyan
+    Write-Host "Pull request: $($pr.url)"
+
+    Wait-PullRequestChecks -PullRequest "$($pr.number)"
+
+    return
+}
+
+if ($existingPrs.Count -gt 0) {
+    throw "An open pull request already exists. Use -Resume to monitor its checks."
+}
 
 Write-Host "`nRunning Release build..." -ForegroundColor Cyan
 
@@ -30,8 +71,13 @@ Invoke-Checked dotnet @(
 
 Write-Host "`nReview your changes:" -ForegroundColor Cyan
 
-Invoke-Checked git @("status", "--short", "--untracked-files=all")
-Invoke-Checked git @("--no-pager", "diff", "--stat")
+Invoke-Checked git @(
+    "status", "--short", "--untracked-files=all"
+)
+
+Invoke-Checked git @(
+    "--no-pager", "diff", "--stat"
+)
 
 $confirmation = Read-Host "Stage all changes? (y/N)"
 
@@ -67,8 +113,17 @@ $prUrl = Invoke-Checked gh @(
     "--body", $prBody
 )
 
+$prUrl = $prUrl.Trim()
+
 Write-Host "`nPull request: $prUrl" -ForegroundColor Green
 
-Invoke-Checked gh @("pr", "checks", "--watch")
+try {
+    Wait-PullRequestChecks -PullRequest $prUrl
+}
+catch {
+    Write-Host "`nPull request has been created." -ForegroundColor Yellow
+    Write-Host "To resume CI monitoring, run:"
+    Write-Host ".\scripts\submit-feature.ps1 -Resume" -ForegroundColor Cyan
 
-Write-Host "`nAll CI checks passed." -ForegroundColor Green
+    throw
+}
