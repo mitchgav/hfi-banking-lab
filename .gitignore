@@ -485,3 +485,5 @@ $RECYCLE.BIN/
 .venv/
 __pycache__/
 *.pyc
+# Generated automation demonstration artifacts
+/artifacts/demo-runs/

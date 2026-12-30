@@ -2,6 +2,7 @@ Imports System
 Imports System.Diagnostics
 Imports System.Globalization
 Imports System.Linq
+Imports System.IO
 Imports OpenQA.Selenium.Chrome
 
 Namespace Demo
@@ -29,6 +30,7 @@ Namespace Demo
         Public Function Run() As Integer
 
             Dim timer = Stopwatch.StartNew()
+            Dim reporter As DemoProgressReporter = Nothing
 
             Dim attemptedCount As Integer = 0
             Dim verifiedCount As Integer = 0
@@ -59,11 +61,30 @@ Namespace Demo
                     ' Initialize an isolated demonstration dataset.
                     Dim queueUrl = demoPortal.InitializeRun()
 
+                    ' Use the same run identifier for browser data and progress artifacts.
+                    Dim queueUri As New Uri(queueUrl)
+                    Dim runId = Guid.Parse(queueUri.Segments.Last().Trim("/"c))
+                    Dim outputDirectory = Path.Combine(
+                        Directory.GetCurrentDirectory(), "artifacts", "demo-runs")
+
+                    reporter = New DemoProgressReporter(
+                        runId, outputDirectory, presentationDelayMs:=1000)
+
+                    reporter.Report(
+                        "RunInitialized",
+                        "Isolated demonstration initialized.",
+                        driver:=driver)
+
                     Console.WriteLine()
                     Console.WriteLine($"Work queue: {queueUrl}")
 
                     Dim reviewUrls =
                         demoPortal.GetPendingReviewUrls(queueUrl)
+
+                    reporter.Report(
+                        "QueueLoaded",
+                        $"Found {reviewUrls.Count} pending credit reviews.",
+                        driver:=driver)
 
                     Console.WriteLine(
                         $"Pending reviews: {reviewUrls.Count}")
@@ -71,6 +92,7 @@ Namespace Demo
                     For Each reviewUrl In reviewUrls
 
                         attemptedCount += 1
+                        Dim currentReviewId As Integer? = Nothing
 
                         Try
 
@@ -79,6 +101,14 @@ Namespace Demo
                             Dim review =
                                 extractionClient.GetCreditReview(
                                     reviewUrl)
+
+                            currentReviewId = review.ReviewId
+
+                            reporter.Report(
+                                "ReviewExtracted",
+                                $"Extracted credit review for {review.CompanyName}.",
+                                reviewId:=review.ReviewId,
+                                driver:=driver)
 
                             Console.WriteLine()
                             Console.WriteLine(
@@ -109,6 +139,12 @@ Namespace Demo
                                 exceptions,
                                 recommendation)
 
+                            reporter.Report(
+                                "ReviewEvaluated",
+                                $"Recommendation: {recommendation}. Risk exceptions: {riskExceptions.Count}.",
+                                level:=If(riskExceptions.Count > 0, "Warning", "Info"),
+                                reviewId:=review.ReviewId)
+
                             Console.WriteLine(
                                 $"Recommendation: {recommendation}")
 
@@ -121,16 +157,35 @@ Namespace Demo
                                     $"  {finding.ExceptionType}: " &
                                     finding.Description)
 
+                                reporter.Report(
+                                    "BusinessFinding",
+                                    $"{finding.ExceptionType}: {finding.Description}",
+                                    level:=If(finding.ExceptionType = "ReviewOverdue", "Info", "Warning"),
+                                    reviewId:=review.ReviewId)
+
                             Next
 
                             ' Enter findings through the legacy form.
                             demoPortal.PopulateReviewForm(
                                 recommendation, notes)
 
+                            reporter.Report(
+                                "FormPopulated",
+                                $"Entered review findings for {review.CompanyName}.",
+                                reviewId:=review.ReviewId,
+                                driver:=driver)
+
                             ' Submit using the application's normal
                             ' browser-based write mechanism.
                             Dim submission =
                                 demoPortal.SubmitReviewForm()
+
+                            reporter.Report(
+                                If(submission.Succeeded, "ReviewSubmitted", "SubmissionRejected"),
+                                submission.Message,
+                                level:=If(submission.Succeeded, "Info", "Error"),
+                                reviewId:=review.ReviewId,
+                                driver:=driver)
 
                             Console.WriteLine(
                                 $"Submission: {submission.Message}")
@@ -167,9 +222,22 @@ Namespace Demo
                             Console.WriteLine(
                                 "Verification: PASSED")
 
+                            reporter.Report(
+                                "SubmissionVerified",
+                                $"Verified recorded findings for {review.CompanyName}.",
+                                level:="Success",
+                                reviewId:=review.ReviewId,
+                                driver:=driver)
+
                         Catch ex As Exception
 
                             failedCount += 1
+
+                            reporter.Report(
+                                "TechnicalFailure",
+                                $"Review processing failed: {ex.Message}",
+                                level:="Error",
+                                reviewId:=currentReviewId)
 
                             Console.WriteLine(
                                 $"TECHNICAL ERROR: {ex.Message}")
@@ -184,6 +252,23 @@ Namespace Demo
                     ' Return to the work queue so the operator can
                     ' inspect the final state of the demonstration.
                     driver.Navigate().GoToUrl(queueUrl)
+
+                    Dim runSucceeded =
+                        failedCount = 0 AndAlso
+                        rejectedCount = 0 AndAlso
+                        reviewUrls.Count > 0 AndAlso
+                        verifiedCount = reviewUrls.Count
+
+                    reporter.Report(
+                        "RunCompleted",
+                        $"Verified {verifiedCount} of {reviewUrls.Count} reviews. " &
+                        $"Routine: {routineCount}. Manual: {manualCount}. " &
+                        $"Rejected: {rejectedCount}. Failures: {failedCount}.",
+                        level:=If(runSucceeded, "Success", "Error"),
+                        driver:=driver)
+
+                    reporter.Complete(runSucceeded)
+                    Console.WriteLine($"Progress artifacts: {reporter.RunDirectory}")
 
                     timer.Stop()
 
@@ -247,6 +332,16 @@ Namespace Demo
 
                 Console.WriteLine(
                     $"FATAL ERROR: {ex.Message}")
+
+                If reporter IsNot Nothing Then
+                    Try
+                        reporter.Report("FatalError", ex.Message, level:="Error")
+                        reporter.Complete(False)
+                    Catch reportingException As Exception
+                        Console.WriteLine(
+                            $"Unable to publish final progress: {reportingException.Message}")
+                    End Try
+                End If
 
                 Return 1
 
