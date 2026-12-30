@@ -1,10 +1,12 @@
 using Hfi.BankingLab.Portal.Data;
+using Hfi.BankingLab.Portal.Services.Demo;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Register application services.
 builder.Services.AddRazorPages();
 builder.Services.AddScoped<CreditReviewRepository>();
+builder.Services.AddSingleton<DemoRunStore>();
 
 var app = builder.Build();
 
