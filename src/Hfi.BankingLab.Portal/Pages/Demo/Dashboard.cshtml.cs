@@ -1,12 +1,11 @@
-
+using Hfi.BankingLab.Portal.Services.Demo;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Hfi.BankingLab.Portal.Pages.Demo;
 
 /// <summary>
-/// Visitor-facing dashboard for monitoring Selenium automation.
-/// Execution artifacts are retrieved independently through the demo API.
+/// Launches and monitors isolated Selenium demonstration runs.
 /// </summary>
 public sealed class DashboardModel : PageModel
 {
@@ -20,15 +19,33 @@ public sealed class DashboardModel : PageModel
     [BindProperty(SupportsGet = true)]
     public Guid? RunId { get; set; }
 
+    [TempData]
+    public string? LaunchMessage { get; set; }
+
     public IActionResult OnGet()
     {
-        // The dashboard remains development-only until cloud
-        // execution and public access controls are implemented.
+        return _environment.IsDevelopment() ? Page() : NotFound();
+    }
+
+    public IActionResult OnPostLaunch()
+    {
+        // Resolve the development-only service after checking the environment.
         if (!_environment.IsDevelopment())
         {
             return NotFound();
         }
 
-        return Page();
+        var execution = HttpContext.RequestServices
+            .GetRequiredService<DemoExecutionService>();
+
+        var result = execution.TryStart();
+
+        if (!result.Accepted)
+        {
+            LaunchMessage = result.Message;
+            return RedirectToPage("/Demo/Dashboard", new { runId = RunId });
+        }
+
+        return RedirectToPage("/Demo/Dashboard", new { runId = result.RunId });
     }
 }

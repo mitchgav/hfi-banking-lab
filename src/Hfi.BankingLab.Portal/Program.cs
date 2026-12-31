@@ -9,10 +9,12 @@ builder.Services.AddRazorPages();
 builder.Services.AddScoped<CreditReviewRepository>();
 builder.Services.AddSingleton<DemoRunStore>();
 
-// Local artifact storage is enabled only during development.
+// Local execution and artifact storage are development-only.
+// Cloud deployment will use managed execution and storage services.
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddSingleton<DemoArtifactService>();
+    builder.Services.AddSingleton<DemoExecutionService>();
 }
 
 var app = builder.Build();
@@ -33,7 +35,10 @@ app.MapStaticAssets();
 app.MapRazorPages()
    .WithStaticAssets();
 
-// Credit review REST API endpoints.
+// ========================================================
+// Credit review REST API
+// ========================================================
+
 app.MapGet("/api/credit-reviews",
     async (CreditReviewRepository repository) =>
     {
@@ -58,7 +63,10 @@ app.MapGet("/api/credit-reviews/{id:int}",
         return Results.Ok(review);
     });
 
-// Demonstration artifact endpoints.
+// ========================================================
+// Demonstration artifact API
+// ========================================================
+
 // Public deployment requires cloud storage and access controls.
 if (app.Environment.IsDevelopment())
 {

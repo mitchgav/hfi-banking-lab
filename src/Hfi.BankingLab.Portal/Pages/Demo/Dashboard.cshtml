@@ -1,4 +1,3 @@
-
 @page
 @model Hfi.BankingLab.Portal.Pages.Demo.DashboardModel
 
@@ -36,19 +35,29 @@
         </div>
 
         <div class="demo-controls">
-            <button id="launch-demo-button"
-                    class="btn btn-light fw-semibold"
-                    type="button"
-                    disabled>
-                Run Live Demonstration
-            </button>
+            <form method="post" asp-page-handler="Launch"
+                  id="launch-demo-form">
+                <input type="hidden" asp-for="RunId" />
+                <button id="launch-demo-button"
+                        class="btn btn-light fw-semibold"
+                        type="submit">
+                    Run Live Demonstration
+                </button>
+            </form>
 
             <span id="run-status"
                   class="demo-status"
                   role="status">
-                Ready
+                @(Model.RunId.HasValue ? "Initializing" : "Ready")
             </span>
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.LaunchMessage))
+        {
+            <div class="alert alert-warning mt-3 mb-0" role="alert">
+                @Model.LaunchMessage
+            </div>
+        }
     </section>
 
     <!-- Execution metrics -->

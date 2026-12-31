@@ -11,6 +11,24 @@
     const runId = dashboard.dataset.runId;
     const pollIntervalMs = 1000;
     const maxConsecutiveFailures = 10;
+    const startupTimeoutMs = 190000;
+    const monitoringStartedAt = Date.now();
+    let hasSnapshot = false;
+
+    const launchForm = document.getElementById("launch-demo-form");
+    const launchButton = document.getElementById("launch-demo-button");
+
+    launchForm?.addEventListener("submit", () => {
+        launchButton.disabled = true;
+        launchButton.textContent = "Launching...";
+    });
+
+    window.addEventListener("pageshow", () => {
+        if (launchButton) {
+            launchButton.disabled = false;
+            launchButton.textContent = "Run Live Demonstration";
+        }
+    });
 
     const elements = {
         status: document.getElementById("run-status"),
@@ -68,10 +86,21 @@
                 }
             );
 
-            if (response.status === 404) {
-                throw new Error(
-                    "Waiting for execution artifacts."
-                );
+            if (response.status === 404 && !hasSnapshot) {
+                if (Date.now() - monitoringStartedAt >= startupTimeoutMs) {
+                    pollingStopped = true;
+                    elements.status.textContent = "Startup not confirmed";
+                    elements.progressMessage.textContent =
+                        "No execution artifacts received. Refresh to reconnect.";
+                    return;
+                }
+
+                consecutiveFailures = 0;
+                elements.status.textContent = "Initializing";
+                elements.progressMessage.textContent =
+                    "Waiting for the automation worker to publish progress.";
+                window.setTimeout(pollProgress, pollIntervalMs);
+                return;
             }
 
             if (!response.ok) {
@@ -86,6 +115,7 @@
                 throw new Error("Invalid progress snapshot.");
             }
 
+            hasSnapshot = true;
             renderSnapshot(snapshot);
 
             consecutiveFailures = 0;
