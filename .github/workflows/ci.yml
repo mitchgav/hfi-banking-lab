@@ -32,6 +32,18 @@ jobs:
 
       - name: Run automated tests
         run: dotnet test --configuration Release --no-build --no-restore
+      - name: Install Pester
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Run PowerShell regression tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Import-Module Pester -RequiredVersion 5.7.1 -Force
+          Invoke-Pester -Path tests/PowerShell -Output Detailed -CI
 
   deploy:
     name: Deploy to Azure
