@@ -40,9 +40,16 @@ public sealed class DemoRunStore
     /// <summary>
     /// Initializes an independent run with fresh synthetic data.
     /// </summary>
-    public Guid CreateRun()
+    public Guid CreateRun(Guid? requestedRunId = null)
     {
-        var runId = Guid.NewGuid();
+        // The cloud worker receives its run ID from the orchestrator.
+        // Local interactive runs continue to generate a fresh ID.
+        var runId = requestedRunId ?? Guid.NewGuid();
+        if (runId == Guid.Empty)
+        {
+            throw new ArgumentException("A nonempty run ID is required.",
+                nameof(requestedRunId));
+        }
 
         var reviews = new ConcurrentDictionary<int, DemoCreditReview>(
             DemoSeedData.Create()

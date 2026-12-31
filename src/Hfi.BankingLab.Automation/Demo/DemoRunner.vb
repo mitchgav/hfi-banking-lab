@@ -68,7 +68,34 @@ Namespace Demo
                     options.AddArgument("--window-size=1440,1000")
                 End If
 
-                Using driver As New ChromeDriver(options)
+                ' The container ships matching Chrome and ChromeDriver
+                ' binaries. Avoid Selenium Manager downloads at runtime.
+                Dim containerMode = String.Equals(
+                    Environment.GetEnvironmentVariable("HFI_CONTAINER"),
+                    "1", StringComparison.Ordinal)
+
+                If containerMode Then
+                    If Not unattended Then
+                        Throw New InvalidOperationException(
+                            "Container execution must be unattended.")
+                    End If
+
+                    options.BinaryLocation = "/opt/chrome/chrome"
+
+                    ' Azure jobs have limited shared memory. Chrome runs
+                    ' as a non-root user inside a disposable, isolated
+                    ' container and navigates only to the synthetic portal.
+                    options.AddArgument("--disable-dev-shm-usage")
+                    options.AddArgument("--no-sandbox")
+                End If
+
+                ' Preserve Selenium Manager for ordinary Windows runs.
+                Using driver As ChromeDriver = If(
+                    containerMode,
+                    New ChromeDriver(
+                        ChromeDriverService.CreateDefaultService(
+                            "/opt/chromedriver"), options),
+                    New ChromeDriver(options))
 
                     If Not unattended Then
                         driver.Manage().Window.Maximize()
