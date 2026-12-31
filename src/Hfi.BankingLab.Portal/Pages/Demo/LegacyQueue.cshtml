@@ -1,0 +1,129 @@
+@page "{runId:guid}"
+@model Hfi.BankingLab.Portal.Pages.Demo.LegacyQueueModel
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Commercial Credit Operations";
+
+    // Consistent numeric formatting for Selenium extraction,
+    // regardless of the server's regional settings.
+    var culture = CultureInfo.InvariantCulture;
+}
+
+@* Legacy application header *@
+<div class="border bg-light p-3 mb-3">
+    <h4 class="mb-1">COMMERCIAL CREDIT OPERATIONS</h4>
+    <small>
+        Legacy Banking System | Training Environment
+    </small>
+</div>
+
+<h5>Credit Review Work Queue</h5>
+
+<p class="small text-muted">
+    Simulation date: 2026-12-27 |
+    Synthetic demonstration data
+</p>
+
+@*
+    Queue filtering uses a GET request because it retrieves
+    information without modifying the underlying records.
+    Stable element IDs provide reliable Selenium locators.
+*@
+<form method="get"
+      id="review-filter-form"
+      class="border bg-light p-3 mb-3">
+
+    <div class="row align-items-end">
+        <div class="col-md-4">
+            <label asp-for="Status" class="form-label">
+                Processing status
+            </label>
+
+            <select asp-for="Status"
+                    id="review-status"
+                    class="form-select form-select-sm">
+                <option value="">All records</option>
+                <option value="Pending">Pending</option>
+                <option value="Submitted">Submitted</option>
+            </select>
+        </div>
+
+        <div class="col-md-3">
+            <button type="submit"
+                    id="review-filter-button"
+                    class="btn btn-secondary btn-sm">
+                Search
+            </button>
+        </div>
+    </div>
+</form>
+
+@* Selenium can use the record count to verify filtering. *@
+<p>
+    Records found:
+    <strong id="review-count">@Model.Reviews.Count</strong>
+</p>
+
+@* Credit review results *@
+<div class="table-responsive">
+    <table id="credit-reviews-table"
+           class="table table-sm table-bordered table-striped">
+
+        <thead class="table-secondary">
+            <tr>
+                <th>Review ID</th>
+                <th>Customer</th>
+                <th>Facility</th>
+                <th>Credit Limit</th>
+                <th>Outstanding</th>
+                <th>Due Date</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @* Generate one HTML row per credit review. *@
+            @foreach (var review in Model.Reviews)
+            {
+                <tr data-review-id="@review.ReviewId">
+                    <td>@review.ReviewId</td>
+
+                    <td>
+                        @*
+                            Tag Helpers generate the detail URL
+                            using both the run and review IDs.
+                            The shared CSS class allows Selenium
+                            to discover all matching review links.
+                        *@
+                        <a asp-page="/Demo/LegacyReview"
+                           asp-route-runId="@Model.RunId"
+                           asp-route-reviewId="@review.ReviewId"
+                           class="review-detail-link">
+                            @review.CompanyName
+                        </a>
+                        <br />
+                        <small>@review.CustomerNumber</small>
+                    </td>
+
+                    <td>@review.FacilityNumber</td>
+                    <td>
+                        $@review.CreditLimit.ToString("N2", culture)
+                    </td>
+                    <td>
+                        $@review.OutstandingBalance.ToString("N2", culture)
+                    </td>
+                    <td>@review.DueDate.ToString("yyyy-MM-dd")</td>
+                    <td>@review.Status</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@* Legacy application footer *@
+<div class="border bg-light p-2 small text-muted">
+    Commercial Credit Operations |
+    Demonstration environment |
+    Version 1.0
+</div>

@@ -1,0 +1,267 @@
+@page
+@model Hfi.BankingLab.Portal.Pages.Demo.DashboardModel
+
+@{
+    ViewData["Title"] = "Live Automation";
+}
+
+<link rel="stylesheet"
+      href="~/css/demo-dashboard.css"
+      asp-append-version="true" />
+
+<div id="demo-dashboard"
+     class="demo-dashboard"
+     data-run-id="@Model.RunId">
+
+    <!-- Demonstration overview -->
+    <section class="demo-hero">
+        <div class="demo-eyebrow">
+            HFI BANKING LAB / LIVE AUTOMATION
+        </div>
+
+        <h1>Commercial Credit Review Automation</h1>
+
+        <p>
+            Watch a VB.NET automation extract financial data,
+            evaluate business rules and submit credit review
+            findings through a simulated legacy banking application.
+        </p>
+
+        <div class="demo-tech-stack">
+            <span>VB.NET</span>
+            <span>Selenium WebDriver</span>
+            <span>ASP.NET Core</span>
+            <span>REST API</span>
+        </div>
+
+        <div class="demo-controls">
+            <form method="post" asp-page-handler="Launch"
+                  id="launch-demo-form">
+                <input type="hidden" asp-for="RunId" />
+                <button id="launch-demo-button"
+                        class="btn btn-light fw-semibold"
+                        type="submit">
+                    Run Live Demonstration
+                </button>
+            </form>
+
+            <span id="run-status"
+                  class="demo-status"
+                  role="status">
+                @(Model.RunId.HasValue ? "Initializing" : "Ready")
+            </span>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.LaunchMessage))
+        {
+            <div class="alert alert-warning mt-3 mb-0" role="alert">
+                @Model.LaunchMessage
+            </div>
+        }
+    </section>
+
+    <!-- Execution metrics -->
+    <section class="row g-3 my-3">
+
+        <div class="col-6 col-xl-3">
+            <div class="demo-metric">
+                <span>Verified submissions</span>
+                <strong id="metric-verified">0 / 5</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <div class="demo-metric">
+                <span>Execution time</span>
+                <strong id="metric-duration">0.00s</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <div class="demo-metric">
+                <span>Manual reviews required</span>
+                <strong id="metric-manual">0</strong>
+            </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <div class="demo-metric">
+                <span>Technical failures</span>
+                <strong id="metric-failures">0</strong>
+            </div>
+        </div>
+
+    </section>
+
+    <!-- Execution progress -->
+    <section class="demo-panel mb-4">
+
+        <div class="d-flex justify-content-between mb-2">
+            <span id="progress-message">
+                Awaiting execution
+            </span>
+
+            <strong id="progress-percentage">0%</strong>
+        </div>
+
+        <div class="progress demo-progress">
+            <div id="execution-progress"
+                 class="progress-bar"
+                 role="progressbar"
+                 aria-label="Verified review progress"
+                 aria-valuemin="0"
+                 aria-valuemax="100"
+                 aria-valuenow="0"
+                 style="width: 0%">
+            </div>
+        </div>
+
+    </section>
+
+    <div class="row g-4">
+
+        <!-- Genuine Selenium browser captures -->
+        <div class="col-xl-8">
+
+            <section class="demo-panel h-100">
+
+                <div class="demo-panel-heading">
+                    <div>
+                        <h2>Live Browser Activity</h2>
+                        <p>Captured directly from Selenium WebDriver</p>
+                    </div>
+
+                    <span class="badge bg-secondary">
+                        Browser Feed
+                    </span>
+                </div>
+
+                <div class="demo-browser">
+
+                    <div class="demo-browser-toolbar">
+                        <span class="browser-dot"></span>
+                        <span class="browser-dot"></span>
+                        <span class="browser-dot"></span>
+
+                        <span class="browser-address">
+                            Legacy Banking System
+                        </span>
+                    </div>
+
+                    <div id="browser-placeholder"
+                         class="demo-browser-placeholder">
+                        Waiting for browser activity
+                    </div>
+
+                    <img id="browser-screenshot"
+                         class="demo-screenshot"
+                         alt="Latest Selenium browser capture"
+                         hidden />
+
+                </div>
+
+                <div class="demo-browser-caption">
+                    <span id="browser-stage">
+                        No browser capture available
+                    </span>
+
+                    <span id="screenshot-count">
+                        0 captures
+                    </span>
+                </div>
+
+            </section>
+
+        </div>
+
+        <!-- Individual review outcomes -->
+        <div class="col-xl-4">
+
+            <section class="demo-panel h-100">
+
+                <div class="demo-panel-heading">
+                    <div>
+                        <h2>Credit Review Results</h2>
+                        <p>Submission and verification status</p>
+                    </div>
+                </div>
+
+                <div id="review-results"
+                     class="demo-review-list">
+
+                    @foreach (var review in new[]
+                    {
+                        (1001, "Northstar Manufacturing"),
+                        (1002, "Harbour Logistics"),
+                        (1003, "Summit Construction"),
+                        (1004, "Evergreen Distribution"),
+                        (1005, "Meridian Industrial")
+                    })
+                    {
+                        <div class="demo-review"
+                             data-review-id="@review.Item1">
+
+                            <div class="review-indicator"></div>
+
+                            <div class="review-description">
+                                <strong>@review.Item2</strong>
+
+                                <span class="review-finding">
+                                    Awaiting evaluation
+                                </span>
+                            </div>
+
+                            <span class="review-status">
+                                Pending
+                            </span>
+
+                        </div>
+                    }
+
+                </div>
+
+            </section>
+
+        </div>
+
+    </div>
+
+    <!-- Structured execution telemetry -->
+    <section class="demo-panel mt-4">
+
+        <div class="demo-panel-heading">
+            <div>
+                <h2>Execution Log</h2>
+                <p>Timestamped automation events and business findings</p>
+            </div>
+
+            <span id="event-count"
+                  class="badge bg-secondary">
+                0 events
+            </span>
+        </div>
+
+        <div id="execution-log"
+             class="demo-log"
+             role="log"
+             aria-label="Automation execution log">
+
+            <div class="log-placeholder">
+                System ready. Awaiting automation request.
+            </div>
+
+        </div>
+
+    </section>
+
+    <p class="demo-disclaimer">
+        All customer records and financial information are synthetic.
+        Recommendations are generated for demonstration purposes
+        and do not represent lending decisions.
+    </p>
+
+</div>
+@section Scripts {
+    <script src="~/js/demo-dashboard.js"
+            asp-append-version="true"></script>
+}

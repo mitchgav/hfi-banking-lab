@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Hfi.BankingLab.Automation\Hfi.BankingLab.Automation.vbproj" />
+    <ProjectReference Include="..\..\src\Hfi.BankingLab.Portal\Hfi.BankingLab.Portal.csproj" />
   </ItemGroup>
 
 </Project>

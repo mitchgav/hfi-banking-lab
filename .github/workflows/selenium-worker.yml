@@ -1,0 +1,92 @@
+name: Selenium Worker Image
+
+on:
+  push:
+    branches:
+      - feature/22-interactive-selenium-demo
+      - main
+    paths:
+      - 'src/**'
+      - 'deployment/selenium/**'
+      - '.github/workflows/selenium-worker.yml'
+      - 'global.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-worker:
+    name: Build and smoke test Linux Selenium worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pinned .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Publish both existing applications for Linux
+        shell: bash
+        run: |
+          dotnet publish src/Hfi.BankingLab.Portal/Hfi.BankingLab.Portal.csproj \
+            --configuration Release --runtime linux-x64 --self-contained false \
+            --output worker-image/portal
+          dotnet publish src/Hfi.BankingLab.Automation/Hfi.BankingLab.Automation.vbproj \
+            --configuration Release --runtime linux-x64 --self-contained false \
+            --output worker-image/automation
+          cp deployment/selenium/run-worker.sh worker-image/run-worker.sh
+
+      - name: Build immutable worker image
+        shell: bash
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-selenium:${GITHUB_SHA}"
+          echo "WORKER_IMAGE=$image" >> "$GITHUB_ENV"
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --file deployment/selenium/Dockerfile \
+            --tag "$image" worker-image
+
+      - name: Verify genuine Selenium execution without network access
+        shell: bash
+        run: |
+          run_id="$(cat /proc/sys/kernel/random/uuid)"
+          container="$(docker create --cpus 1 --memory 2g --network none \
+            --env "HFI_WORKER_RUN_ID=$run_id" "$WORKER_IMAGE")"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          mkdir -p worker-test-results
+          # Preserve logs and artifacts even if the process fails.
+          status=0
+          docker start -a "$container" || status=$?
+          docker cp "$container:/app/artifacts/demo-runs/$run_id/." worker-test-results/ || true
+          test "$status" = 0
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+          python3 deployment/selenium/verify-smoke.py worker-test-results "$run_id"
+
+      - name: Save smoke test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-worker-smoke-test
+          path: worker-test-results/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Authenticate to GitHub Container Registry
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish validated image
+        shell: bash
+        run: |
+          docker push "$WORKER_IMAGE"
+          echo "Published: $WORKER_IMAGE" >> "$GITHUB_STEP_SUMMARY"

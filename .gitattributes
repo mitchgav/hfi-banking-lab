@@ -1,0 +1,3 @@
+# Deployment scripts run on Linux, regardless of the checkout OS.
+deployment/selenium/*.sh text eol=lf
+deployment/selenium/Dockerfile text eol=lf

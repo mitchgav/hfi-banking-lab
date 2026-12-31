@@ -1,0 +1,264 @@
+@page "{runId:guid}/{reviewId:int}"
+@model Hfi.BankingLab.Portal.Pages.Demo.LegacyReviewModel
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Commercial Credit Review";
+
+    var review = Model.Review;
+    var culture = CultureInfo.InvariantCulture;
+}
+
+@* Legacy application header *@
+<div class="border bg-light p-3 mb-3">
+    <h4 class="mb-1">COMMERCIAL CREDIT OPERATIONS</h4>
+    <small>Legacy Banking System | Training Environment</small>
+</div>
+
+<a asp-page="/Demo/LegacyQueue"
+   asp-route-runId="@Model.RunId"
+   id="nav-credit-reviews"
+   class="btn btn-secondary btn-sm mb-3">
+    Back to Work Queue
+</a>
+
+<h5>Commercial Credit Review</h5>
+
+@*
+    Stable element IDs maintain compatibility with the existing
+    Selenium credit review extraction logic.
+*@
+
+<div class="card mb-3">
+    <div class="card-header bg-secondary text-white">
+        Customer Information
+    </div>
+
+    <div class="card-body">
+        <table class="table table-sm table-bordered mb-0">
+            <tbody>
+                <tr>
+                    <th>Review ID</th>
+                    <td id="review-id">@review.ReviewId</td>
+                </tr>
+                <tr>
+                    <th>Customer Number</th>
+                    <td id="customer-number">
+                        @review.CustomerNumber
+                    </td>
+                </tr>
+                <tr>
+                    <th>Company Name</th>
+                    <td id="company-name">@review.CompanyName</td>
+                </tr>
+                <tr>
+                    <th>Facility Number</th>
+                    <td id="facility-number">
+                        @review.FacilityNumber
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@* Credit facility data extracted by Selenium *@
+
+<div class="card mb-3">
+    <div class="card-header bg-secondary text-white">
+        Credit Facility Information
+    </div>
+
+    <div class="card-body">
+        <table class="table table-sm table-bordered mb-0">
+            <tbody>
+                <tr>
+                    <th>Credit Limit</th>
+                    <td id="credit-limit">
+                        $@review.CreditLimit.ToString("N2", culture)
+                    </td>
+                </tr>
+                <tr>
+                    <th>Outstanding Balance</th>
+                    <td id="outstanding-balance">
+                        $@review.OutstandingBalance.ToString("N2", culture)
+                    </td>
+                </tr>
+                <tr>
+                    <th>Minimum DSCR</th>
+                    <td id="minimum-dscr">
+                        @review.MinimumDscr.ToString("F2", culture)
+                    </td>
+                </tr>
+                <tr>
+                    <th>Maturity Date</th>
+                    <td id="maturity-date">
+                        @review.MaturityDate.ToString("yyyy-MM-dd")
+                    </td>
+                </tr>
+                <tr>
+                    <th>Review Due Date</th>
+                    <td id="review-due-date">
+                        @review.DueDate.ToString("yyyy-MM-dd")
+                    </td>
+                </tr>
+                <tr>
+                    <th>Processing Status</th>
+                    <td id="review-status">@review.Status</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@*
+    An empty financial statements table represents missing
+    documentation. Selenium must distinguish this from zero values.
+*@
+
+<div class="card mb-3">
+    <div class="card-header bg-secondary text-white">
+        Financial Statements
+    </div>
+
+    <div class="card-body">
+        <table id="financial-statements-table"
+               class="table table-sm table-bordered">
+
+            <thead class="table-light">
+                <tr>
+                    <th>Annual Cash Flow</th>
+                    <th>Annual Debt Service</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @if (review.HasFinancialStatements)
+                {
+                    <tr>
+                        <td class="annual-cash-flow">
+                            @(review.AnnualCashFlow?.ToString("N2", culture) ?? "")
+                        </td>
+                        <td class="annual-debt-service">
+                            @(review.AnnualDebtService?.ToString("N2", culture) ?? "")
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (!review.HasFinancialStatements)
+        {
+            <p class="text-danger mb-0">
+                No financial statements available.
+            </p>
+        }
+    </div>
+</div>
+
+@*
+    Submission feedback is rendered by the server after processing.
+    Selenium can inspect both the message and success indicator.
+*@
+
+@if (!string.IsNullOrEmpty(Model.SubmissionMessage))
+{
+    <div id="submission-result"
+         data-success="@(Model.SubmissionSucceeded ? "true" : "false")"
+         class="alert @(Model.SubmissionSucceeded ? "alert-success" : "alert-danger")">
+
+        @Model.SubmissionMessage
+    </div>
+}
+
+@*
+    Selenium populates and submits this form through normal
+    browser interactions rather than direct database access.
+
+    Razor's Form Tag Helper generates the antiforgery token
+    required to validate the POST request.
+*@
+
+<div class="card mb-3">
+    <div class="card-header bg-secondary text-white">
+        Credit Review Findings
+    </div>
+
+    <div class="card-body">
+        <form method="post"
+              asp-page="/Demo/LegacyReview"
+              asp-route-runId="@Model.RunId"
+              asp-route-reviewId="@review.ReviewId"
+              id="credit-review-form">
+
+            <div class="mb-3">
+                <label asp-for="Recommendation"
+                       class="form-label">
+                    Recommendation
+                </label>
+
+                <select asp-for="Recommendation"
+                        id="recommendation"
+                        class="form-select"
+                        required>
+
+                    <option value="">Select recommendation</option>
+                    <option value="RoutineReview">Routine Review</option>
+                    <option value="ManualReview">Manual Review Required</option>
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Notes" class="form-label">
+                    Review Notes
+                </label>
+
+                <textarea asp-for="Notes"
+                          id="review-notes"
+                          class="form-control"
+                          rows="6"
+                          maxlength="4000"
+                          required></textarea>
+            </div>
+
+            <button type="submit"
+                    id="submit-review-button"
+                    class="btn btn-primary">
+                Submit Review Findings
+            </button>
+        </form>
+    </div>
+</div>
+
+@* Authoritative persisted state used for submission verification *@
+
+@if (review.SubmittedAt.HasValue)
+{
+    <div id="saved-review"
+         class="border bg-light p-3 mb-3">
+
+        <h6>Recorded Submission</h6>
+
+        <p>
+            Recommendation:
+            <strong id="saved-recommendation">
+                @review.Recommendation
+            </strong>
+        </p>
+
+        <p id="saved-notes">@review.ReviewNotes</p>
+
+        <small>
+            Recorded at:
+            <span id="submitted-at">
+                @review.SubmittedAt.Value.ToString("O", culture)
+            </span>
+        </small>
+    </div>
+}
+
+<div class="border bg-light p-2 small text-muted">
+    Commercial Credit Operations |
+    Demonstration environment |
+    Version 1.0
+</div>

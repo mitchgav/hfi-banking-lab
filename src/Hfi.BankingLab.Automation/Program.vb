@@ -1,3 +1,4 @@
+
 Imports System
 Imports System.Collections.Generic
 Imports System.Diagnostics
@@ -9,6 +10,73 @@ Module Program
     Sub Main(args As String())
 
         Const baseUrl As String = "http://localhost:5253"
+
+        ' ==========================================
+        ' Interactive demonstration execution
+        ' ==========================================
+
+        ' Demonstration mode operates independently
+        ' of the existing SQL-backed automation workflow.
+        If args.Any(Function(arg) arg.Equals(
+            "--demo", StringComparison.OrdinalIgnoreCase)) Then
+
+            Dim unattended = args.Any(Function(arg) arg.Equals(
+                "--unattended", StringComparison.OrdinalIgnoreCase))
+
+            Dim runIdArgumentIndex = Array.FindIndex(
+                args,
+                Function(arg) arg.Equals(
+                    "--run-id", StringComparison.OrdinalIgnoreCase))
+
+            Dim demoRunId As Guid? = Nothing
+
+            ' Validate externally supplied demonstration identifiers.
+            If runIdArgumentIndex >= 0 Then
+
+                Dim parsedRunId As Guid
+
+                If runIdArgumentIndex + 1 >= args.Length OrElse
+                   Not Guid.TryParse(
+                       args(runIdArgumentIndex + 1),
+                       parsedRunId) Then
+
+                    Console.Error.WriteLine(
+                        "A valid GUID must follow --run-id.")
+
+                    Environment.ExitCode = 2
+                    Return
+
+                End If
+
+                demoRunId = parsedRunId
+
+            End If
+
+            ' Unattended executions require a pre-initialized run
+            ' so the dashboard can monitor the correct artifacts.
+            If unattended AndAlso Not demoRunId.HasValue Then
+
+                Console.Error.WriteLine(
+                    "Unattended execution requires --run-id.")
+
+                Environment.ExitCode = 2
+                Return
+
+            End If
+
+            Dim runner As New Demo.DemoRunner(baseUrl)
+
+            Environment.ExitCode = runner.Run(
+                existingRunId:=demoRunId,
+                unattended:=unattended)
+
+            Return
+
+        End If
+
+        ' ==========================================
+        ' SQL-backed credit review automation
+        ' ==========================================
 
         Const connectionString As String =
             "Server=localhost;Database=HfiBankingLab;" &
@@ -102,7 +170,7 @@ Module Program
 
                 End Sub
 
-            ' Select the integration method
+            ' Select the integration method.
 
             If useApi Then
 
@@ -126,7 +194,7 @@ Module Program
 
             End If
 
-            ' Persist detected exceptions
+            ' Persist detected exceptions.
 
             Console.WriteLine()
             Console.WriteLine("Saving exceptions to SQL Server...")
@@ -135,7 +203,7 @@ Module Program
                 runId, allExceptions
             )
 
-            ' Determine execution status
+            ' Determine execution status.
 
             Dim runStatus As String =
                 If(failedCount = 0, "Succeeded", "Failed")
@@ -158,7 +226,7 @@ Module Program
 
             timer.Stop()
 
-            ' Display consolidated execution summary
+            ' Display consolidated execution summary.
 
             Console.WriteLine()
             Console.WriteLine("========================================")
