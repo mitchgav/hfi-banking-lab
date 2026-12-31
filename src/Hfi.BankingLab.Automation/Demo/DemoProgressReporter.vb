@@ -4,6 +4,9 @@ Imports System.IO
 Imports System.Text.Json
 Imports System.Threading
 Imports OpenQA.Selenium
+Imports Azure.Identity
+Imports Azure.Storage.Blobs
+Imports System.Text.RegularExpressions
 
 Namespace Demo
 
@@ -33,6 +36,7 @@ Namespace Demo
         Private ReadOnly _screenshotDirectory As String
         Private ReadOnly _progressPath As String
         Private ReadOnly _presentationDelayMs As Integer
+        Private ReadOnly _cloudArtifacts As BlobContainerClient
 
         Private ReadOnly _events As New List(Of DemoProgressEvent)
 
@@ -76,6 +80,27 @@ Namespace Demo
 
             Directory.CreateDirectory(
                 _screenshotDirectory)
+
+            ' Cloud execution uses the job's managed identity. The
+            ' local Windows runner and offline container smoke test
+            ' continue writing only to the filesystem.
+            Dim storageAccount = Environment.GetEnvironmentVariable(
+                "HFI_DEMO_STORAGE_ACCOUNT")
+
+            If Not String.IsNullOrWhiteSpace(storageAccount) Then
+                If Not Regex.IsMatch(storageAccount, "\A[a-z0-9]{3,24}\z") Then
+                    Throw New InvalidOperationException(
+                        "Invalid demonstration storage account.")
+                End If
+
+                Dim blobOptions As New BlobClientOptions()
+                blobOptions.Retry.MaxRetries = 2
+                blobOptions.Retry.NetworkTimeout = TimeSpan.FromSeconds(10)
+
+                _cloudArtifacts = New BlobContainerClient(
+                    New Uri($"https://{storageAccount}.blob.core.windows.net/demo-runs"),
+                    New ManagedIdentityCredential(), blobOptions)
+            End If
 
             SaveProgress()
 
@@ -178,6 +203,14 @@ Namespace Demo
 
             screenshot.SaveAsFile(fullPath)
 
+            ' Upload the immutable frame BEFORE publishing the progress
+            ' event that references it. No broken screenshot links.
+            If _cloudArtifacts IsNot Nothing Then
+                _cloudArtifacts.GetBlobClient(
+                    $"{_runId:D}/screenshots/{fileName}").
+                    Upload(fullPath, overwrite:=True)
+            End If
+
             ' Store a portable relative path for the dashboard.
             Return $"screenshots/{fileName}"
 
@@ -213,6 +246,13 @@ Namespace Demo
                 temporaryPath,
                 _progressPath,
                 overwrite:=True)
+
+            ' Blob replacement is atomic. The same JSON contract feeds
+            ' the public dashboard without relying on shared disks.
+            If _cloudArtifacts IsNot Nothing Then
+                _cloudArtifacts.GetBlobClient($"{_runId:D}/progress.json").
+                    Upload(BinaryData.FromString(json), overwrite:=True)
+            End If
 
         End Sub
 

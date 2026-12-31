@@ -11,9 +11,14 @@
     const runId = dashboard.dataset.runId;
     const pollIntervalMs = 1000;
     const maxConsecutiveFailures = 10;
-    const startupTimeoutMs = 190000;
+    // Azure can require additional time to pull the worker image.
+    const startupTimeoutMs = 300000;
+    const staleTimeoutMs = 90000;
+    const maxMonitoringMs = 550000;
     const monitoringStartedAt = Date.now();
     let hasSnapshot = false;
+    let lastUpdate = null;
+    let lastChangeAt = monitoringStartedAt;
 
     const launchForm = document.getElementById("launch-demo-form");
     const launchButton = document.getElementById("launch-demo-button");
@@ -77,6 +82,14 @@
             return;
         }
 
+        if (Date.now() - monitoringStartedAt >= maxMonitoringMs) {
+            pollingStopped = true;
+            elements.status.textContent = "Monitoring expired";
+            elements.progressMessage.textContent =
+                "The monitoring session expired. Start a new demonstration when available.";
+            return;
+        }
+
         try {
             const response = await fetch(
                 `${apiBase}/progress`,
@@ -125,6 +138,20 @@
                 snapshot.status === "Failed"
             ) {
                 pollingStopped = true;
+                return;
+            }
+
+            // A terminated worker may not have been able to write its
+            // final JSON. Never display an unchanging run as active forever.
+            if (snapshot.updatedAt !== lastUpdate) {
+                lastUpdate = snapshot.updatedAt;
+                lastChangeAt = Date.now();
+            }
+            else if (Date.now() - lastChangeAt >= staleTimeoutMs) {
+                pollingStopped = true;
+                elements.status.textContent = "Progress interrupted";
+                elements.progressMessage.textContent =
+                    "No recent progress. The worker may have stopped or been delayed.";
                 return;
             }
         }

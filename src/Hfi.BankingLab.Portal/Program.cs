@@ -1,6 +1,8 @@
 
 using Hfi.BankingLab.Portal.Data;
 using Hfi.BankingLab.Portal.Services.Demo;
+using Microsoft.AspNetCore.DataProtection;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,12 +27,70 @@ builder.Services.AddRazorPages();
 builder.Services.AddScoped<CreditReviewRepository>();
 builder.Services.AddSingleton<DemoRunStore>();
 
-// Local execution and artifact storage are development-only.
-// Cloud deployment will use managed execution and storage services.
+// Cloud execution is explicitly enabled only after infrastructure,
+// identity assignments, and the validated worker image are ready.
+var cloudEnabled = !workerRunId.HasValue
+    && !builder.Environment.IsDevelopment()
+    && builder.Configuration.GetValue<bool>("Demo:CloudEnabled");
+
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddSingleton<DemoArtifactService>();
+    builder.Services.AddSingleton<IDemoArtifactService>(
+        services => services.GetRequiredService<DemoArtifactService>());
     builder.Services.AddSingleton<DemoExecutionService>();
+}
+else if (cloudEnabled)
+{
+    builder.Services.AddSingleton<DemoCloudStorage>();
+    builder.Services.AddSingleton<IDemoArtifactService, DemoCloudArtifactService>();
+    builder.Services.AddSingleton<DemoCloudExecutionService>();
+    builder.Services.AddSingleton<DemoCloudAccess>();
+    builder.Services.AddDataProtection();
+    builder.Services.AddHttpClient("DemoArm", client =>
+        client.Timeout = TimeSpan.FromSeconds(15))
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false
+        });
+
+    // Bound anonymous request traffic before contacting cloud storage.
+    // The signed run cookie further restricts access to one visitor run.
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
+            context =>
+            {
+                var path = context.Request.Path;
+                if (path.StartsWithSegments("/api/demo"))
+                {
+                    var screenshot = path.Value?.Contains("/screenshots/",
+                        StringComparison.OrdinalIgnoreCase) == true;
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        screenshot ? "demo-screenshots" : "demo-progress",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = screenshot ? 60 : 90,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        });
+                }
+                if (path.StartsWithSegments("/Demo"))
+                {
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        "demo-dashboard", _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 20,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        });
+                }
+                return RateLimitPartition.GetNoLimiter("other");
+            });
+    });
 }
 
 var app = builder.Build();
@@ -57,14 +117,17 @@ if (!workerRunId.HasValue)
     app.UseHttpsRedirection();
 }
 
-// Fail closed on the public host until cloud launch, storage and
-// cost controls have been implemented. Development remains unchanged.
+// The public host exposes only the dashboard and read-only artifact
+// API when explicitly enabled. Legacy write forms stay private.
 if (!app.Environment.IsDevelopment() && !workerRunId.HasValue)
 {
     app.Use(async (context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments("/Demo")
-            || context.Request.Path.StartsWithSegments("/api/demo"))
+        var path = context.Request.Path;
+        var allowedDashboard = cloudEnabled
+            && path.Equals(new PathString("/Demo/Dashboard"));
+        if ((path.StartsWithSegments("/Demo") && !allowedDashboard)
+            || (path.StartsWithSegments("/api/demo") && !cloudEnabled))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
@@ -75,6 +138,10 @@ if (!app.Environment.IsDevelopment() && !workerRunId.HasValue)
 }
 
 app.UseRouting();
+if (cloudEnabled)
+{
+    app.UseRateLimiter();
+}
 app.UseAuthorization();
 
 app.MapStaticAssets();
@@ -114,18 +181,22 @@ app.MapGet("/api/credit-reviews/{id:int}",
 // Demonstration artifact API
 // ========================================================
 
-// Public deployment requires cloud storage and access controls.
-if (app.Environment.IsDevelopment())
+// The same API contract supports local artifacts and private cloud blobs.
+if (app.Environment.IsDevelopment() || cloudEnabled)
 {
     var demoApi = app.MapGroup("/api/demo/runs/{runId:guid}");
 
     demoApi.MapGet("/progress",
         async (
             Guid runId,
-            DemoArtifactService artifacts,
+            IDemoArtifactService artifacts,
             HttpContext context,
             CancellationToken cancellationToken) =>
         {
+            if (cloudEnabled && !context.RequestServices
+                .GetRequiredService<DemoCloudAccess>().Allows(context, runId))
+                return Results.NotFound();
+
             // Progress snapshots change throughout execution.
             context.Response.Headers.CacheControl = "no-store";
 
@@ -147,11 +218,18 @@ if (app.Environment.IsDevelopment())
         async (
             Guid runId,
             string fileName,
-            DemoArtifactService artifacts,
+            IDemoArtifactService artifacts,
             HttpContext context,
             CancellationToken cancellationToken) =>
         {
-            context.Response.Headers.CacheControl = "no-store";
+            if (cloudEnabled && !context.RequestServices
+                .GetRequiredService<DemoCloudAccess>().Allows(context, runId))
+                return Results.NotFound();
+
+            // Captures have unique names and are never changed during
+            // execution. Cache only in the authorized visitor's browser.
+            context.Response.Headers.CacheControl = cloudEnabled
+                ? "private, max-age=600, immutable" : "no-store";
 
             var screenshot = await artifacts.GetScreenshotAsync(
                 runId,

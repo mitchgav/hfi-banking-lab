@@ -24,21 +24,37 @@ public sealed class DashboardModel : PageModel
 
     public IActionResult OnGet()
     {
-        return _environment.IsDevelopment() ? Page() : NotFound();
+        if (_environment.IsDevelopment()) return Page();
+
+        var access = HttpContext.RequestServices.GetService<DemoCloudAccess>();
+        if (access is null) return NotFound();
+
+        // Cached pages must never expose an old visitor's run identifier.
+        Response.Headers.CacheControl = "no-store";
+        if (RunId.HasValue && !access.Allows(HttpContext, RunId.Value))
+            return RedirectToPage("/Demo/Dashboard");
+        return Page();
     }
 
-    public IActionResult OnPostLaunch()
+    public async Task<IActionResult> OnPostLaunchAsync()
     {
-        // Resolve the development-only service after checking the environment.
-        if (!_environment.IsDevelopment())
+        DemoLaunchResult result;
+        if (_environment.IsDevelopment())
         {
-            return NotFound();
+            var execution = HttpContext.RequestServices
+                .GetRequiredService<DemoExecutionService>();
+            result = execution.TryStart();
         }
+        else
+        {
+            var cloud = HttpContext.RequestServices.GetService<DemoCloudExecutionService>();
+            var access = HttpContext.RequestServices.GetService<DemoCloudAccess>();
+            if (cloud is null || access is null) return NotFound();
 
-        var execution = HttpContext.RequestServices
-            .GetRequiredService<DemoExecutionService>();
-
-        var result = execution.TryStart();
+            result = await cloud.TryStartAsync();
+            if (result.Accepted && result.RunId.HasValue)
+                access.Grant(HttpContext, result.RunId.Value);
+        }
 
         if (!result.Accepted)
         {
